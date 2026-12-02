@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { Router, Response } from 'express';
 import { ObjectId } from 'mongodb';
-import { DatabaseConfigError, getDb } from './db.ts';
+import { DatabaseConfigError, deleteUserData, getDb } from './db.ts';
 
 const VALID_MODULE_TYPES = new Set([
   'social_card',
@@ -68,13 +69,22 @@ function handleDbError(res: Response, err: unknown, fallbackMessage: string): vo
 
 export const dbRouter = Router();
 
+// These routes are mounted after requireAcademyMember. A member can only delete their own data.
+dbRouter.delete('/me', async (req, res) => {
+  try {
+    res.json({ deleted: await deleteUserData(req.academy!.user.uuid) });
+  } catch (err) {
+    handleDbError(res, err, '刪除會員資料失敗，請稍後再試。');
+  }
+});
+
 // GET /api/db/profiles - List saved agent profiles
-dbRouter.get('/profiles', async (_req, res) => {
+dbRouter.get('/profiles', async (req, res) => {
   try {
     const db = await getDb();
     const docs = await db
       .collection('profiles')
-      .find({})
+      .find({ userUuid: req.academy!.user.uuid })
       .sort({ updatedAt: -1 })
       .limit(30)
       .toArray();
@@ -124,12 +134,16 @@ dbRouter.post('/profiles', async (req, res) => {
 
     const activeIpPhoto = safeImageDataUrl(body.activeIpPhoto);
     const activeIpLabel = safeString(body.activeIpLabel, 60);
-    const profileKey = `${branchName.toLowerCase()}::${agentName.toLowerCase()}`;
+    const userUuid = req.academy!.user.uuid;
+    // Keep the existing unique index without colliding with another member or an unowned legacy profile.
+    const profileKey = createHash('sha256')
+      .update(JSON.stringify([userUuid, branchName.toLowerCase(), agentName.toLowerCase()]))
+      .digest('hex');
 
     const db = await getDb();
     const now = new Date();
     const saved = await db.collection('profiles').findOneAndUpdate(
-      { profileKey },
+      { userUuid, profileKey },
       {
         $set: {
           brand,
@@ -143,6 +157,7 @@ dbRouter.post('/profiles', async (req, res) => {
           updatedAt: now,
         },
         $setOnInsert: {
+          userUuid,
           profileKey,
           createdAt: now,
         },
@@ -186,7 +201,10 @@ dbRouter.delete('/profiles/:id', async (req, res) => {
     }
 
     const db = await getDb();
-    const result = await db.collection('profiles').deleteOne({ _id: new ObjectId(id) });
+    const result = await db.collection('profiles').deleteOne({
+      _id: new ObjectId(id),
+      userUuid: req.academy!.user.uuid,
+    });
     if (result.deletedCount === 0) {
       res.status(404).json({ error: '找不到指定的個人檔案紀錄。' });
       return;
@@ -201,7 +219,7 @@ dbRouter.delete('/profiles/:id', async (req, res) => {
 dbRouter.get('/works', async (req, res) => {
   try {
     const rawType = typeof req.query.moduleType === 'string' ? req.query.moduleType.trim() : '';
-    const filter: Record<string, string> = {};
+    const filter: Record<string, string> = { userUuid: req.academy!.user.uuid };
     if (rawType && rawType !== 'all') {
       if (!VALID_MODULE_TYPES.has(rawType)) {
         res.status(400).json({ error: '無效的模組篩選類別。' });
@@ -258,7 +276,10 @@ dbRouter.get('/works/:id', async (req, res) => {
     }
 
     const db = await getDb();
-    const doc = await db.collection('works').findOne({ _id: new ObjectId(id) });
+    const doc = await db.collection('works').findOne({
+      _id: new ObjectId(id),
+      userUuid: req.academy!.user.uuid,
+    });
     if (!doc) {
       res.status(404).json({ error: '找不到指定的作品紀錄。' });
       return;
@@ -306,6 +327,7 @@ dbRouter.post('/works', async (req, res) => {
     const db = await getDb();
     const now = new Date();
     const doc = {
+      userUuid: req.academy!.user.uuid,
       moduleType,
       title,
       summary,
@@ -348,7 +370,10 @@ dbRouter.delete('/works/:id', async (req, res) => {
     }
 
     const db = await getDb();
-    const result = await db.collection('works').deleteOne({ _id: new ObjectId(id) });
+    const result = await db.collection('works').deleteOne({
+      _id: new ObjectId(id),
+      userUuid: req.academy!.user.uuid,
+    });
     if (result.deletedCount === 0) {
       res.status(404).json({ error: '找不到指定的作品紀錄。' });
       return;

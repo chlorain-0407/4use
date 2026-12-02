@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/apiFetch';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -128,7 +129,7 @@ export default function Module2ListingCard({
 
     setLoadingAi(true);
     try {
-      const res = await fetch('/api/ai/listing-highlights', {
+      const res = await apiFetch('/api/ai/listing-highlights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

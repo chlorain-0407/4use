@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/apiFetch';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -108,7 +109,7 @@ export default function Module1PersonalIP({
 
     setLoadingIp(true);
     try {
-      const res = await fetch('/api/ai/generate-ip', {
+      const res = await apiFetch('/api/ai/generate-ip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -140,7 +141,7 @@ export default function Module1PersonalIP({
   const handleGenerateSlogans = async () => {
     setLoadingSlogans(true);
     try {
-      const res = await fetch('/api/ai/generate-greeting', {
+      const res = await apiFetch('/api/ai/generate-greeting', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -174,7 +175,7 @@ export default function Module1PersonalIP({
   const handleGenerateBackground = async () => {
     setLoadingBg(true);
     try {
-      const res = await fetch('/api/ai/generate-bg', {
+      const res = await apiFetch('/api/ai/generate-bg', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

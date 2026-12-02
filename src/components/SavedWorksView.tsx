@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/apiFetch';
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -61,7 +62,7 @@ export default function SavedWorksView({
     setErrorMsg(null);
     try {
       const qs = selectedFilter === 'all' ? '' : `?moduleType=${encodeURIComponent(selectedFilter)}`;
-      const res = await fetch(`/api/db/works${qs}`);
+      const res = await apiFetch(`/api/db/works${qs}`);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || '無法讀取雲端作品資料');
@@ -82,7 +83,7 @@ export default function SavedWorksView({
   const handleOpenWork = async (id: string) => {
     setLoadingWorkId(id);
     try {
-      const res = await fetch(`/api/db/works/${encodeURIComponent(id)}`);
+      const res = await apiFetch(`/api/db/works/${encodeURIComponent(id)}`);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || '載入作品失敗');
@@ -98,7 +99,7 @@ export default function SavedWorksView({
   const handleDeleteWork = async (id: string) => {
     setDeletingId(id);
     try {
-      const res = await fetch(`/api/db/works/${encodeURIComponent(id)}`, {
+      const res = await apiFetch(`/api/db/works/${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
       const data = await res.json();

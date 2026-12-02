@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/apiFetch';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -115,7 +116,7 @@ export default function Module4DualReport({
     generationRequest.current = request;
     setLoading(true);
     try {
-      const res = await fetch('/api/ai/dual-report', {
+      const res = await apiFetch('/api/ai/dual-report', {
         method: 'POST',
         signal: request.signal,
         headers: { 'Content-Type': 'application/json' },

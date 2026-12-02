@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import { dbRouter } from './server/dbRoutes.ts';
 import { warmupDatabase } from './server/db.ts';
+import { academy, requireAcademyMember } from './server/academy.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,15 +82,21 @@ function formatApiError(err: any): { status: number; message: string; code?: str
 
   return {
     status: status >= 400 && status < 600 ? status : 500,
-    message: `AI 服務回應異常：${rawMessage.slice(0, 220)}`,
+    message: status === 503 ? 'AI 服務暫時無法使用，請稍後重試。' : 'AI 服務回應異常，請稍後重試。',
   };
 }
 
 const app = express();
-app.use(express.json({ limit: '25mb' }));
+app.use(academy.express());
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
+});
+
+app.use('/api', requireAcademyMember, express.json({ limit: '25mb' }));
+app.get('/api/me', (req, res) => {
+  const { user, entitlement, env } = req.academy!;
+  res.json({ user, entitlement, env });
 });
 
 // MongoDB Persistence API Routes (all DB access strictly server-side)
@@ -589,6 +596,11 @@ ${input.activeCompetitors || '（未填寫，請提醒補充競品比較）'}
 });
 
 async function startServer() {
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: '找不到指定的 API。' });
+  });
+  app.get(['/', '/index.html'], requireAcademyMember);
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -598,8 +610,8 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.use('/assets', express.static(path.join(distDir, 'assets'), { index: false }));
+    app.get(['/', '/index.html'], (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
