@@ -91,6 +91,11 @@ export async function generateJson<T>(
   return result.data;
 }
 
+export function isReferencePhoto(value: unknown): value is string {
+  return typeof value === 'string' &&
+    /^data:image[/](?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+}
+
 export async function generateBackground(ai: AcademyAI, prompt: string, landscape: boolean) {
   const result = await ai.images.generate({
     model: 'image',
@@ -98,7 +103,27 @@ export async function generateBackground(ai: AcademyAI, prompt: string, landscap
     n: 1,
     size: landscape ? '1536x1024' : '1024x1024',
   });
-  const encoded = result.data?.[0]?.b64_json;
+  return imageDataUrl(result.data?.[0]?.b64_json, '背景圖未回傳可用圖片，請稍後再試或改用內建背景。');
+}
+
+export async function generatePhotoEdit(
+  ai: AcademyAI,
+  prompt: string,
+  references: string[],
+  size: '1024x1024' | '1536x1024'
+) {
+  // SDK 2.7 forwards extra fields unchanged. The runtime's acceptance of image references is under trial.
+  const result = await ai.images.generate({
+    model: 'image',
+    prompt: `Use the supplied image references as the original source. If no reference can be read, do not invent an image. ${prompt}`,
+    n: 1,
+    size,
+    image: references,
+  });
+  return imageDataUrl(result.data?.[0]?.b64_json, '平台未回傳可用的原照編輯圖片，請稍後再試。');
+}
+
+function imageDataUrl(encoded: unknown, errorMessage: string) {
   if (typeof encoded === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
     const header = Buffer.from(encoded.slice(0, 24), 'base64');
     const signature = header.toString('hex');
@@ -108,7 +133,7 @@ export async function generateBackground(ai: AcademyAI, prompt: string, landscap
       : null;
     if (mime) return `data:image/${mime};base64,${encoded}`;
   }
-  throw new AiOutputError('背景圖生成未回傳可用圖片，請稍後再試或改用內建背景。');
+  throw new AiOutputError(errorMessage);
 }
 
 const platformMessages: Record<string, string> = {
@@ -122,14 +147,16 @@ const platformMessages: Record<string, string> = {
   INVALID_REQUEST: '平台 AI 無法處理這次輸入，請調整資料後重試。',
 };
 
-export function sendAiError(res: Response, error: unknown) {
+export function sendAiError(res: Response, error: unknown, photoEdit = false) {
   if (error instanceof AcademyError) {
     const expired = error.code === 'IDENTITY_EXPIRED';
     const code = expired ? 'LOGIN_REQUIRED' : error.code;
     const status = expired ? 401 : error.status >= 400 && error.status <= 599 ? error.status : 502;
     res.status(status).json({
       code,
-      error: platformMessages[code] ?? '平台 AI 請求失敗，請稍後重試。',
+      error: photoEdit && code === 'INVALID_REQUEST'
+        ? '平台 AI 未接受這次原照編輯請求。請確認照片格式，或改用原照。'
+        : platformMessages[code] ?? '平台 AI 請求失敗，請稍後重試。',
       login_url: error.loginUrl ?? (code === 'LOGIN_REQUIRED' ? new URL('/login', academy.baseUrl).href : undefined),
       subscribe_url: error.subscribeUrl ?? (code === 'SUBSCRIPTION_REQUIRED' ? academy.urls.subscribe : undefined),
       upgrade_url: error.upgradeUrl ?? (code === 'INSUFFICIENT_POINTS' ? academy.urls.upgrade : undefined),

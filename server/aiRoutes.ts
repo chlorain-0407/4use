@@ -2,17 +2,47 @@ import type { Academy, ChatMessage } from '@agentgo-tw/app-sdk';
 import { Router } from 'express';
 import { academy } from './academy.ts';
 import {
-  generateBackground, generateJson, greetingSchema, highlightsSchema, reportSchema, sendAiError,
+  generateBackground, generateJson, generatePhotoEdit, greetingSchema, highlightsSchema, isReferencePhoto, reportSchema, sendAiError,
 } from './aiResponses.ts';
 
 export function createAiRouter(sdk: Pick<Academy, 'ai'> = academy) {
   const router = Router();
 
-  router.post(['/generate-ip', '/stage-room'], (_req, res) => {
-    res.status(501).json({
-      code: 'IMAGE_EDIT_UNAVAILABLE',
-      error: '目前平台 AI 尚未開放原照編輯。仍可上傳原照或查看已儲存的作品。',
-    });
+  router.post('/generate-ip', async (req, res) => {
+    try {
+      const { photos, style } = req.body as {
+        photos?: string[];
+        style?: 'business' | 'chibi_3d' | 'chibi_illust';
+      };
+
+      if (!Array.isArray(photos) || photos.length === 0) {
+        res.status(400).json({ error: '請先於頂部個人檔案區上傳至少 1 張個人正面半身照。' });
+        return;
+      }
+
+      const references = photos.slice(0, 3).filter(isReferencePhoto);
+      if (references.length !== photos.length) {
+        res.status(400).json({ error: '請提供 1～3 張有效的 JPG、PNG 或 WebP 原照。' });
+        return;
+      }
+
+      const noTextRule =
+        'CRITICAL REQUIREMENT: Strictly NO text, NO letters, NO Chinese characters, NO numbers, NO watermarks, NO logos, NO name badges with text, NO captions anywhere in the image.';
+
+      let stylePrompt = '';
+      if (style === 'chibi_3d') {
+        stylePrompt = `Create a high-craft, charming 3D collectible chibi figurine portrait of the exact person shown in the reference photos. Preserve their distinctive facial features, hairstyle, glasses (if any), warm approachable smile, and identity clearly. Dress them in a crisp tailored dark navy business blazer, white shirt, and subtle deep emerald green (#007A5E) tie or pocket accent representing a professional Taiwan real estate consultant. Clean soft warm-white studio background, soft diffused three-point studio lighting, smooth matte vinyl and fabric textures, waist-up centered composition with generous headroom. ${noTextRule}`;
+      } else if (style === 'chibi_illust') {
+        stylePrompt = `Create a refined, high-recognition hand-crafted chibi editorial illustration portrait of the exact person shown in the reference photos. Keep their exact facial likeness, hairstyle, expression, and glasses (if any) easily recognizable. Dress them in polished smart-business real estate attire (tailored charcoal/navy blazer with subtle emerald green #007A5E accent). Soft creamy neutral studio backdrop, warm editorial lighting, clean crisp linework and tasteful painterly shading, waist-up centered framing. ${noTextRule}`;
+      } else {
+        stylePrompt = `Create an editorial-grade professional Taiwan real estate consultant business headshot of the exact person shown in the reference photos. Preserve their exact facial structure, age, hairstyle, skin tone, and authentic warm trustworthy smile without over-airbrushing. Dress them in crisp tailored dark navy or charcoal formal business attire with a subtle emerald green (#007A5E) accent (tie, lapel pin without text, or blouse detail). Bright modern architectural office background softly out of focus (shallow depth of field), natural soft window daylight, sharp focus on eyes, waist-up composition with balanced headroom. ${noTextRule}`;
+      }
+
+      const imageDataUrl = await generatePhotoEdit(sdk.ai(req), stylePrompt, references, '1024x1024');
+      res.json({ imageDataUrl });
+    } catch (err) {
+      sendAiError(res, err, true);
+    }
   });
 
   router.post('/generate-greeting', async (req, res) => {
@@ -110,7 +140,7 @@ export function createAiRouter(sdk: Pick<Academy, 'ai'> = academy) {
 2. subheadline：1 句簡短精煉副標（12～24 字），補強生活質感或稀有條件。
 3. highlights：最多 4 項可由輸入或照片直接支持的賣點（每項 5～10 字）。如資料不足可少列，勿推測交通、車位、採光面數或其他未提供條件。`;
 
-      const imageUrl = typeof photoDataUrl === 'string' && /^data:image[/](?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(photoDataUrl)
+      const imageUrl = isReferencePhoto(photoDataUrl)
         ? photoDataUrl
         : null;
       if (photoDataUrl && !imageUrl) {
@@ -184,6 +214,65 @@ ${input.activeCompetitors || '（未填寫，請提醒補充競品比較）'}
       res.json({ report });
     } catch (err) {
       sendAiError(res, err);
+    }
+  });
+
+  router.post('/stage-room', async (req, res) => {
+    try {
+      const { photoDataUrl, roomType, interiorStyle } = req.body as {
+        photoDataUrl?: string;
+        roomType?: string;
+        interiorStyle?: string;
+      };
+
+      if (!photoDataUrl) {
+        res.status(400).json({ error: '請先上傳原始屋況照片。' });
+        return;
+      }
+      if (!isReferencePhoto(photoDataUrl)) {
+        res.status(400).json({ error: '照片格式不正確，請重新上傳 JPG 或 PNG 圖片。' });
+        return;
+      }
+
+      const styleDescriptions: Record<string, string> = {
+        現代簡約:
+          'Modern Minimalist Taiwan residential interior: clean architectural lines, warm light oak or matte gray-beige flooring, crisp off-white painted walls, tailored light neutral fabric sofa/bed, streamlined low-profile cabinetry, understated matte black metal accents, subtle indoor greenery.',
+        溫馨北歐:
+          'Warm Nordic Scandinavian residential interior: bright pale natural oak wood tones, cozy soft cream and sage-gray textiles, rounded solid-wood furniture, woven area rug, warm sunlit atmosphere, inviting lived-in family comfort with indoor plants.',
+        質感輕奢:
+          'Refined Affordable Luxury residential interior: elegant travertine or subtle veined stone accents, champagne-gold brushed metal trim, tailored oatmeal/taupe velvet or leather furniture, layered warm architectural cove lighting, sophisticated boutique hotel ambiance.',
+        日式無印:
+          'Japanese Muji Zen residential interior: natural warm oak wood furniture, breathable cotton and linen neutral tones, uncluttered serene layout, minimalist storage, calm organic textures, soft diffused natural daylight.',
+      };
+
+      const roomTypeMap: Record<string, string> = {
+        客廳: 'Living Room (sofa, coffee table, media console, soft area rug, sheer curtains, warm lighting)',
+        主臥: 'Master Bedroom (queen/king bed with crisp layered bedding, bedside tables with warm lamps, soft rug, sheer curtains, calm wardrobe area)',
+        次臥: 'Secondary Bedroom (comfortable bed with tailored linens, compact desk or nightstand, tasteful curtains, bright airy feel)',
+        兒童房: 'Kids Bedroom (safe rounded natural wood single bed, study desk, tidy toy/book shelving, cheerful yet calm muted pastel accents)',
+        餐廳: 'Dining Room (solid wood or stone dining table with 4-6 stylish chairs, tasteful pendant lamp overhead, clean sideboard)',
+      };
+
+      const selectedStyleDesc = styleDescriptions[interiorStyle || '現代簡約'] || styleDescriptions['現代簡約'];
+      const selectedRoomDesc = roomTypeMap[roomType || '客廳'] || roomTypeMap['客廳'];
+
+      const prompt = `Perform high-precision professional real estate virtual staging and photo enhancement on this interior room photo. Execute ALL FOUR enhancements simultaneously:
+1. PERSPECTIVE & LENS CORRECTION: Gently straighten tilted vertical wall lines and correct wide-angle distortion so walls and doorframes are upright and natural.
+2. DAYLIGHT & LIGHTING ENHANCEMENT: Dramatically brighten dim shadows and balance natural window daylight with soft, realistic warm ambient interior illumination—clean architectural photography quality without overexposure.
+3. COMPLETE DECLUTTERING: Thoroughly remove ALL existing owner personal belongings, clutter, cardboard boxes, exposed cables/wires, old mismatched furniture, laundry, plastic bags, wall stains, and dated debris.
+4. VIRTUAL STAGING (${roomType || '客廳'} — ${interiorStyle || '現代簡約'}): Furnish the emptied room with photorealistic, properly scaled furniture and soft decor matching: ${selectedRoomDesc}. Design style: ${selectedStyleDesc}.
+
+STRICT ARCHITECTURAL PRESERVATION CONSTRAINTS (NON-NEGOTIABLE):
+- MUST strictly preserve the EXACT existing structural layout: all structural beams, columns, ceiling height, load-bearing walls, window positions/sizes, door openings, balcony doors, and room perspective proportions MUST remain identical to the original photo.
+- Do NOT move, remove, or invent windows, doors, or structural pillars. Do NOT distort room scale or make the room appear artificially larger than reality.
+- Realistic shadows and ground contact beneath every piece of furniture.
+
+CRITICAL TEXT PROHIBITION: Strictly NO text, NO letters, NO Chinese characters, NO numbers, NO watermarks, NO labels, NO disclaimers, NO logos anywhere on the image. Output a clean photorealistic photograph only.`;
+
+      const imageDataUrl = await generatePhotoEdit(sdk.ai(req), prompt, [photoDataUrl], '1536x1024');
+      res.json({ imageDataUrl });
+    } catch (err) {
+      sendAiError(res, err, true);
     }
   });
 

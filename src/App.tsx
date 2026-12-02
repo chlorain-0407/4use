@@ -31,7 +31,7 @@ const MODULE_META: Record<ModuleId, { title: string; subtitle: string }> = {
   'personal-ip': {
     title: '01. 個人形象／Q 版照與社群應用圖卡',
     subtitle:
-      '套用個人原照或已儲存的形象照，搭配 AI 關懷文案與商務版型製作社群圖卡。',
+      '套用個人原照或試用 AI 形象照，搭配關懷文案與商務版型製作社群圖卡。',
   },
   'listing-card': {
     title: '02. 結合個人 IP 之銷售帶看圖卡',
@@ -41,7 +41,7 @@ const MODULE_META: Record<ModuleId, { title: string; subtitle: string }> = {
   'space-staging': {
     title: '03. AI 空間變裝前後對比工具',
     subtitle:
-      '預覽室內原照，或載入已儲存的變裝對比圖並帶入買方報告。',
+      '預覽室內原照、試用 AI 空間變裝，並比對原照與變裝結果。',
   },
   'dual-report': {
     title: '04. 屋主議價與買方銷售雙向報告書',
