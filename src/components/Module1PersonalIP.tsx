@@ -75,6 +75,11 @@ export default function Module1PersonalIP({
   onNotify,
 }: Module1PersonalIPProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [portraitCandidate, setPortraitCandidate] = useState<{
+    imageUrl: string;
+    referenceUrl: string;
+    styleLabel: string;
+  } | null>(null);
   const [loadingIp, setLoadingIp] = useState(false);
   const [loadingSlogans, setLoadingSlogans] = useState(false);
   const [loadingBg, setLoadingBg] = useState(false);
@@ -107,22 +112,26 @@ export default function Module1PersonalIP({
       return;
     }
 
+    const photos = profile.uploadedPortraits.slice(0, 3);
+    const style = social.ipStyle;
+    const styleLabel = IP_STYLES.find((item) => item.id === style)?.title || 'AI 專屬 IP 照';
+    setPortraitCandidate(null);
     setLoadingIp(true);
     try {
       const res = await apiFetch('/api/ai/generate-ip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          photos: profile.uploadedPortraits,
-          style: social.ipStyle,
+          photos,
+          style,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || '生成失敗，請稍後再試');
       }
-      onUpdateSocial({ generatedIpPhoto: data.imageDataUrl });
-      onNotify('已取得試用結果。請先比對原照，再設為專屬 IP 照。', 'success');
+      setPortraitCandidate({ imageUrl: data.imageDataUrl, referenceUrl: photos[0], styleLabel });
+      onNotify('試用結果可供比對。確認後可套用至圖卡。', 'info');
     } catch (err: any) {
       onNotify(err?.message || '生成個人形象照時發生錯誤', 'error');
     } finally {
@@ -130,7 +139,9 @@ export default function Module1PersonalIP({
     }
   };
 
-  const handleSaveAsActiveIp = (photoUrl: string, label: string) => {
+  const handleSaveAsActiveIp = (photoUrl: string, label: string, generated = false) => {
+    setPortraitCandidate(null);
+    onUpdateSocial({ generatedIpPhoto: generated ? photoUrl : null });
     onUpdateProfile({
       activeIpPhoto: photoUrl,
       activeIpLabel: label,
@@ -212,8 +223,7 @@ export default function Module1PersonalIP({
     onNotify(`已下載高解析度 ${format.toUpperCase()} 圖卡。`, 'success');
   };
 
-  const currentIpPreview = social.generatedIpPhoto || profile.activeIpPhoto;
-  const activeStyleTitle = IP_STYLES.find((s) => s.id === social.ipStyle)?.title || 'AI 專屬 IP 照';
+  const currentIpPreview = profile.activeIpPhoto || social.generatedIpPhoto;
 
   return (
     <div className="grid grid-cols-1 gap-8 xl:grid-cols-12">
@@ -285,41 +295,32 @@ export default function Module1PersonalIP({
             )}
           </div>
 
+          {portraitCandidate && (
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <div className="grid grid-cols-2 gap-3">
+                <figure>
+                  <img src={portraitCandidate.referenceUrl} alt="本次送出的第一張原照" className="aspect-square w-full rounded-lg border border-slate-200 bg-slate-50 object-contain" />
+                  <figcaption className="mt-1 text-xs text-slate-600">第一張參考原照</figcaption>
+                </figure>
+                <figure>
+                  <img src={portraitCandidate.imageUrl} alt="待比對的 AI 生成照" className="aspect-square w-full rounded-lg border border-slate-200 bg-slate-50 object-contain" />
+                  <figcaption className="mt-1 text-xs text-slate-600">AI 試用結果，待確認</figcaption>
+                </figure>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSaveAsActiveIp(portraitCandidate.imageUrl, portraitCandidate.styleLabel, true)}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#1E293B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                <Check className="h-3.5 w-3.5" /> 確認後套用生成照
+              </button>
+            </div>
+          )}
+
           {currentIpPreview && (
-            <div className="mt-5 flex flex-col gap-4 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
-              <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                <img
-                  src={currentIpPreview}
-                  alt="個人 IP 主體預覽"
-                  className="h-full w-full object-cover object-top"
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[#1E293B]">
-                  {social.generatedIpPhoto ? '最新生成結果' : '目前已啟用 IP 照'}
-                </div>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  點選下方按鈕即可保存至全站資產庫，讓分頁二「銷售帶看圖卡」自動一鍵嵌入。
-                </p>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleSaveAsActiveIp(currentIpPreview, activeStyleTitle)}
-                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
-                      profile.activeIpPhoto === currentIpPreview
-                        ? 'bg-[#ECFDF5] text-[#007A5E] border border-[#007A5E]/30'
-                        : 'bg-[#1E293B] text-white hover:bg-slate-800'
-                    }`}
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    <span>
-                      {profile.activeIpPhoto === currentIpPreview
-                        ? '已設為我的專屬 IP 照'
-                        : '設為我的專屬 IP 照'}
-                    </span>
-                  </button>
-                </div>
-              </div>
+            <div className="mt-5 flex items-center gap-3 border-t border-slate-100 pt-4">
+              <img src={currentIpPreview} alt="目前圖卡使用的照片" className="h-16 w-16 rounded-lg border border-slate-200 object-cover object-top" />
+              <span className="text-sm font-semibold text-[#1E293B]">目前圖卡使用的照片</span>
             </div>
           )}
         </section>
