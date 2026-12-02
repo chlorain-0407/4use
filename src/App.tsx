@@ -19,6 +19,7 @@ import Module4DualReport from './components/Module4DualReport';
 import SavedWorksView from './components/SavedWorksView';
 import { isValidLoanRatio } from './utils/mortgage';
 import { getReportSourceKey } from './utils/reportSource';
+import { apiFetch, POINTS_REQUIRED_EVENT } from './utils/apiFetch';
 
 interface ToastState {
   id: number;
@@ -78,6 +79,14 @@ const DEFAULT_REPORT_INPUT: DualReportInput = {
 
 export default function App() {
   const [activeModule, setActiveModule] = useState<ModuleId>('personal-ip');
+  const [pointsNotice, setPointsNotice] = useState<{ upgradeUrl: string | null } | null>(null);
+  useEffect(() => {
+    const showPointsNotice = (event: Event) => {
+      setPointsNotice((event as CustomEvent<{ upgradeUrl: string | null }>).detail);
+    };
+    window.addEventListener(POINTS_REQUIRED_EVENT, showPointsNotice);
+    return () => window.removeEventListener(POINTS_REQUIRED_EVENT, showPointsNotice);
+  }, []);
   const [profileOpen, setProfileOpen] = useState(true);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -175,7 +184,7 @@ export default function App() {
       payload: Record<string, unknown>
     ) => {
       try {
-        const res = await fetch('/api/db/works', {
+        const res = await apiFetch('/api/db/works', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -238,6 +247,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#1E293B]">
+      {pointsNotice && (
+        <div role="status" className="no-print flex flex-wrap items-center justify-center gap-3 bg-amber-100 px-4 py-3 text-sm text-amber-950">
+          <span>點數不足</span>
+          {pointsNotice.upgradeUrl && <a className="font-semibold underline" href={pointsNotice.upgradeUrl}>前往升級</a>}
+          <button type="button" onClick={() => setPointsNotice(null)} aria-label="關閉點數提示"><X className="h-4 w-4" /></button>
+        </div>
+      )}
       <TopBarAndProfile
         activeModule={activeModule}
         onSelectModule={setActiveModule}

@@ -35,9 +35,9 @@ async function ensureIndexes(db: Db): Promise<void> {
   if (!globalThis.__mongoIndexesReady) {
     globalThis.__mongoIndexesReady = (async () => {
       await db.collection('profiles').createIndex({ profileKey: 1 }, { unique: true });
-      await db.collection('profiles').createIndex({ updatedAt: -1 });
-      await db.collection('works').createIndex({ createdAt: -1 });
-      await db.collection('works').createIndex({ moduleType: 1, createdAt: -1 });
+      await db.collection('profiles').createIndex({ userUuid: 1, updatedAt: -1 });
+      await db.collection('works').createIndex({ userUuid: 1, createdAt: -1 });
+      await db.collection('works').createIndex({ userUuid: 1, moduleType: 1, createdAt: -1 });
     })().catch((err) => {
       // Reset cached promise on failure so subsequent requests can retry cleanly
       globalThis.__mongoIndexesReady = undefined;
@@ -52,6 +52,18 @@ export async function getDb(): Promise<Db> {
   const db = client.db(DB_NAME);
   await ensureIndexes(db);
   return db;
+}
+
+export async function deleteUserData(userUuid: string) {
+  if (typeof userUuid !== 'string' || !userUuid.trim()) {
+    throw new Error('缺少有效的會員編號。');
+  }
+  const db = await getDb();
+  const [profiles, works] = await Promise.all([
+    db.collection('profiles').deleteMany({ userUuid }),
+    db.collection('works').deleteMany({ userUuid }),
+  ]);
+  return { profiles: profiles.deletedCount, works: works.deletedCount };
 }
 
 /**

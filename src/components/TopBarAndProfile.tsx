@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/apiFetch';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -59,7 +60,7 @@ export default function TopBarAndProfile({
     setLoadingProfiles(true);
     setProfileDbError(null);
     try {
-      const res = await fetch('/api/db/profiles');
+      const res = await apiFetch('/api/db/profiles');
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || '無法讀取已儲存的個人檔案');
@@ -85,7 +86,7 @@ export default function TopBarAndProfile({
 
     setSavingProfile(true);
     try {
-      const res = await fetch('/api/db/profiles', {
+      const res = await apiFetch('/api/db/profiles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(profile),
@@ -119,7 +120,7 @@ export default function TopBarAndProfile({
 
   const handleDeleteSavedProfile = async (id: string) => {
     try {
-      const res = await fetch(`/api/db/profiles/${encodeURIComponent(id)}`, {
+      const res = await apiFetch(`/api/db/profiles/${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
       const data = await res.json();

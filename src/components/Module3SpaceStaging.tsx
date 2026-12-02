@@ -1,3 +1,4 @@
+import { apiFetch } from '../utils/apiFetch';
 import React, { useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -117,7 +118,7 @@ export default function Module3SpaceStaging({
 
     setProcessingId(currentItem.id);
     try {
-      const res = await fetch('/api/ai/stage-room', {
+      const res = await apiFetch('/api/ai/stage-room', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
