@@ -430,7 +430,7 @@ export default function Module4DualReport({
                 onClick={onJumpToModule3}
                 className="no-print inline-flex items-center gap-1 text-xs font-semibold text-[#007A5E] hover:underline"
               >
-                <span>前往分頁三製作空間變裝圖</span>
+                <span>前往分頁三查看屋況照片</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             )}
@@ -474,7 +474,7 @@ export default function Module4DualReport({
             </div>
           ) : (
             <div className="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">
-              尚未於分頁三完成空間變裝；完成後系統將自動把「原始屋況 vs. AI 空間變裝」對比圖帶入此區。
+              尚無可用的變裝對比圖。若有已儲存的變裝作品，可從作品紀錄載入。
             </div>
           )}
         </div>

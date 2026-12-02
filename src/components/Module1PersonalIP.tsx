@@ -33,23 +33,11 @@ interface Module1PersonalIPProps {
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-const IP_STYLES: { id: IpStyle; title: string; desc: string }[] = [
-  {
-    id: 'business',
-    title: '專業房仲商務形象照',
-    desc: '自然光、正裝、親切專業神韻',
-  },
-  {
-    id: 'chibi_3d',
-    title: '個人 Q 版 3D 公仔照',
-    desc: '立體公仔質感，保留五官神韻',
-  },
-  {
-    id: 'chibi_illust',
-    title: '個人 Q 版質感插畫照',
-    desc: '溫潤手繪插畫，高辨識親切感',
-  },
-];
+const IP_STYLE_LABELS: Record<IpStyle, string> = {
+  business: '專業房仲商務形象照',
+  chibi_3d: '個人 Q 版 3D 公仔照',
+  chibi_illust: '個人 Q 版質感插畫照',
+};
 
 const PURPOSES: { id: SocialCardPurpose; label: string; ratioHint: string }[] = [
   { id: 'festival', label: '節日賀圖', ratioHint: '1:1 社群方圖' },
@@ -75,7 +63,6 @@ export default function Module1PersonalIP({
   onNotify,
 }: Module1PersonalIPProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [loadingIp, setLoadingIp] = useState(false);
   const [loadingSlogans, setLoadingSlogans] = useState(false);
   const [loadingBg, setLoadingBg] = useState(false);
   const [savingDb, setSavingDb] = useState(false);
@@ -99,36 +86,6 @@ export default function Module1PersonalIP({
     social.festivalPreset === '自訂節日'
       ? social.customFestival.trim() || '佳節'
       : social.festivalPreset;
-
-  const handleGenerateIp = async () => {
-    if (profile.uploadedPortraits.length === 0) {
-      onOpenProfilePanel();
-      onNotify('請先在上方「個人檔案與 IP 資產庫」上傳 1～3 張個人正面半身照。', 'info');
-      return;
-    }
-
-    setLoadingIp(true);
-    try {
-      const res = await apiFetch('/api/ai/generate-ip', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          photos: profile.uploadedPortraits,
-          style: social.ipStyle,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || '生成失敗，請稍後再試');
-      }
-      onUpdateSocial({ generatedIpPhoto: data.imageDataUrl });
-      onNotify('AI 個人形象主體照已生成，請點選「設為我的專屬 IP 照」同步至全站。', 'success');
-    } catch (err: any) {
-      onNotify(err?.message || '生成個人形象照時發生錯誤', 'error');
-    } finally {
-      setLoadingIp(false);
-    }
-  };
 
   const handleSaveAsActiveIp = (photoUrl: string, label: string) => {
     onUpdateProfile({
@@ -213,7 +170,7 @@ export default function Module1PersonalIP({
   };
 
   const currentIpPreview = social.generatedIpPhoto || profile.activeIpPhoto;
-  const activeStyleTitle = IP_STYLES.find((s) => s.id === social.ipStyle)?.title || 'AI 專屬 IP 照';
+  const activeStyleTitle = IP_STYLE_LABELS[social.ipStyle] || 'AI 專屬 IP 照';
 
   return (
     <div className="grid grid-cols-1 gap-8 xl:grid-cols-12">
@@ -224,10 +181,10 @@ export default function Module1PersonalIP({
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-[#1E293B]">
-                01. 生成個人形象／Q 版 IP 主體照
+                01. 設定個人形象照
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                讀取頂部上傳的正面半身照，自動產出無字無浮水印的專屬個人形象主體。
+                可直接套用上傳的原照，或從作品紀錄載入先前的形象照。
               </p>
             </div>
             <span className="shrink-0 text-xs font-medium text-slate-500">
@@ -235,42 +192,18 @@ export default function Module1PersonalIP({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            {IP_STYLES.map((st) => {
-              const selected = social.ipStyle === st.id;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => onUpdateSocial({ ipStyle: st.id })}
-                  className={`rounded-lg border p-3 text-left transition-colors ${
-                    selected
-                      ? 'border-[#007A5E] bg-[#ECFDF5] text-[#1E293B]'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="text-sm font-bold">{st.title}</div>
-                  <div className="mt-1 text-xs text-slate-500">{st.desc}</div>
-                </button>
-              );
-            })}
-          </div>
-
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            AI 原照編輯暫停。仍可上傳原照並套用至圖卡。
+          </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={loadingIp}
-              onClick={handleGenerateIp}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#007A5E] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#00624B] disabled:opacity-60"
-            >
-              {loadingIp ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Wand2 className="h-4 w-4" />
-              )}
-              <span>{loadingIp ? '正在生成個人 IP 照...' : '生成 AI 個人形象／Q 版照'}</span>
+            <button type="button" disabled className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-500">
+              <Wand2 className="h-4 w-4" /> 生成 AI 個人形象／Q 版照
             </button>
-
+            {profile.uploadedPortraits.length === 0 && (
+              <button type="button" onClick={onOpenProfilePanel} className="text-sm font-semibold text-[#007A5E] underline">
+                前往上傳原照
+              </button>
+            )}
             {profile.uploadedPortraits.length > 0 && (
               <button
                 type="button"
@@ -296,7 +229,7 @@ export default function Module1PersonalIP({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-bold text-[#1E293B]">
-                  {social.generatedIpPhoto ? '最新生成結果' : '目前已啟用 IP 照'}
+                  {social.generatedIpPhoto ? '已儲存的生成結果' : '目前已啟用 IP 照'}
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">
                   點選下方按鈕即可保存至全站資產庫，讓分頁二「銷售帶看圖卡」自動一鍵嵌入。
@@ -330,7 +263,7 @@ export default function Module1PersonalIP({
             02. 選擇圖卡用途與 AI 溫暖關懷文案
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            由 Gemini 撰寫 3 句自然不生硬的問候標語，點選即可套用並自由微調。
+            由 AI 研究所平台撰寫 3 句自然不生硬的問候標語，點選即可套用並自由微調。
           </p>
 
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">

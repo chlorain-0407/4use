@@ -1,0 +1,191 @@
+import type { Academy, ChatMessage } from '@agentgo-tw/app-sdk';
+import { Router } from 'express';
+import { academy } from './academy.ts';
+import {
+  generateBackground, generateJson, greetingSchema, highlightsSchema, reportSchema, sendAiError,
+} from './aiResponses.ts';
+
+export function createAiRouter(sdk: Pick<Academy, 'ai'> = academy) {
+  const router = Router();
+
+  router.post(['/generate-ip', '/stage-room'], (_req, res) => {
+    res.status(501).json({
+      code: 'IMAGE_EDIT_UNAVAILABLE',
+      error: '目前平台 AI 尚未開放原照編輯。仍可上傳原照或查看已儲存的作品。',
+    });
+  });
+
+  router.post('/generate-greeting', async (req, res) => {
+    try {
+      const { purpose, festivalName, agentName, branchName } = req.body as {
+        purpose?: 'festival' | 'morning' | 'cover';
+        festivalName?: string;
+        agentName?: string;
+        branchName?: string;
+      };
+
+      const purposeMap: Record<string, string> = {
+        festival: `節日賀圖（節日主題：${festivalName?.trim() || '佳節'}）`,
+        morning: '早安／日常問候圖卡（適合傳送給屋主與買方長輩／客戶的溫馨關懷）',
+        cover: '個人 LINE／Facebook 社群封面圖（展現專業親和力與在地深耕信任感）',
+      };
+
+      const prompt = `你是一位資深的台灣房地產經紀品牌文案總監，服務於「太平洋房屋」。
+請針對用途「${purposeMap[purpose || 'morning']}」撰寫 3 組繁體中文（台灣慣用語）關懷標語。
+參考人員資訊：${branchName ? `分店：${branchName}、` : ''}${agentName ? `顧問：${agentName}` : '太平洋房屋專業顧問'}。
+
+撰寫原則：
+1. 語氣溫暖真誠、親切不生硬，絕對避免生硬推銷或「買房找我」「急售便宜」等油膩銷售語氣。
+2. 著重「家、陪伴、節氣生活、在地守護、用心傾聽」的台灣人情味與專業信任。
+3. 每組包含：
+     - headline：精簡主標（8～16 字，適合印在圖卡顯眼處）
+     - subcopy：溫暖副標（16～34 字，自然順口）
+     - tone：簡短風格說明（4～8 字，例如：暖心家常、節氣祝福、質感信任）
+4. 不可包含任何 emoji 或過度浮誇驚嘆號。`;
+
+      res.json(await generateJson(sdk.ai(req), prompt, greetingSchema, 'fast', 600));
+    } catch (err) {
+      sendAiError(res, err);
+    }
+  });
+
+  router.post('/generate-bg', async (req, res) => {
+    try {
+      const { purpose, festivalName } = req.body as {
+        purpose?: 'festival' | 'morning' | 'cover';
+        festivalName?: string;
+      };
+
+      const isCover = purpose === 'cover';
+      const noTextRule =
+        'CRITICAL REQUIREMENT: Strictly NO text, NO Chinese characters, NO English letters, NO calligraphy, NO numbers, NO watermarks, NO logos, NO people or human faces anywhere in the image. Pure clean background artwork with calm negative space suitable for typography overlay.';
+
+      let scenePrompt = '';
+      if (purpose === 'festival') {
+        const fest = festivalName?.trim() || '中秋節';
+        scenePrompt = `Refined, tasteful modern Taiwanese festive atmospheric background inspired by "${fest}". Subtle warm architectural elegance, soft golden ambient glow, delicate tasteful festive botanical or lantern motifs positioned gently around the outer edges while keeping the center-left area calm and uncluttered for text readability. Harmonious palette of warm ivory, muted champagne gold, and deep emerald green (#007A5E) accents. Editorial high-end hospitality aesthetic. ${noTextRule}`;
+      } else if (purpose === 'cover') {
+        scenePrompt = `Wide cinematic architectural landscape backdrop of a sunlit modern Taipei residential avenue with lush tree-lined greenery, soft morning golden hour light streaming across clean contemporary glass and travertine facades, calm uncluttered sky and soft bokeh depth of field on the left side for typography overlay. Refined emerald green and warm neutral architectural tones. ${noTextRule}`;
+      } else {
+        scenePrompt = `Serene sunlit morning interior window corner of a warm modern Taiwanese home, soft golden morning sunbeams illuminating a ceramic tea cup and subtle green foliage beside sheer linen curtains, calm airy negative space for text overlay, uplifting peaceful warmth, editorial photography style. ${noTextRule}`;
+      }
+
+      res.json({ imageDataUrl: await generateBackground(sdk.ai(req), scenePrompt, isCover) });
+    } catch (err) {
+      sendAiError(res, err);
+    }
+  });
+
+  router.post('/listing-highlights', async (req, res) => {
+    try {
+      const {
+        communityName,
+        priceWan,
+        totalPing,
+        layout,
+        floor,
+        keywords,
+        photoDataUrl,
+      } = req.body as {
+        communityName?: string;
+        priceWan?: string;
+        totalPing?: string;
+        layout?: string;
+        floor?: string;
+        keywords?: string;
+        photoDataUrl?: string;
+      };
+
+      const prompt = `你是台灣太平洋房屋資深行銷企劃，專精撰寫高轉換率的行動端「銷售帶看圖卡」文案。
+請根據以下物件條件${photoDataUrl ? '與附帶的物件實景照' : ''}，產出精準吸睛的繁體中文文案（台灣房仲實務用語）：
+- 社區／案名：${communityName || '未填寫'}
+- 總價（萬）：${priceWan || '未填寫'}
+- 總坪數：${totalPing || '未填寫'}
+- 格局：${layout || '未填寫'}
+- 樓層：${floor || '未填寫'}
+- 特色關鍵字：${keywords || '未填寫'}
+
+輸出要求：
+1. headline：1 句高吸引力主標題（12～20 字，善用「・」分隔地段或稀有亮點，例如「大安森林公園旁・邊間三房平車」），不可誇大不實或出現違規字眼（如「保證增值」）。
+2. subheadline：1 句簡短精煉副標（12～24 字），補強生活質感或稀有條件。
+3. highlights：最多 4 項可由輸入或照片直接支持的賣點（每項 5～10 字）。如資料不足可少列，勿推測交通、車位、採光面數或其他未提供條件。`;
+
+      const imageUrl = typeof photoDataUrl === 'string' && /^data:image[/](?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(photoDataUrl)
+        ? photoDataUrl
+        : null;
+      if (photoDataUrl && !imageUrl) {
+        res.status(400).json({ error: '照片格式不正確，請重新上傳 JPG、PNG 或 WebP 圖片。' });
+        return;
+      }
+      const content: ChatMessage['content'] = imageUrl
+        ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageUrl } }]
+        : prompt;
+      res.json(await generateJson(sdk.ai(req), content, highlightsSchema, 'smart', 850));
+    } catch (err) {
+      sendAiError(res, err);
+    }
+  });
+
+  router.post('/dual-report', async (req, res) => {
+    try {
+      const { input, agentProfile, hasStagedImage } = req.body as {
+        input?: any;
+        agentProfile?: any;
+        hasStagedImage?: boolean;
+      };
+
+      if (!input || !input.propertyName) {
+        res.status(400).json({ error: '請至少填寫物件案名／地址與基本資料後再生成報告書。' });
+        return;
+      }
+
+      const prompt = `你是台灣太平洋房屋資深專案副總暨不動產估價與議價顧問。
+請根據以下單一物件的完整資料，使用道地專業的「台灣繁體中文房仲實務用語」，一次同步產出「上篇｜屋主議價報告書」與「下篇｜買方銷售報告書」的結構化專業內容。
+
+【承辦顧問資訊】
+品牌：${agentProfile?.brand || '太平洋房屋'}｜分店：${agentProfile?.branchName || '加盟店'}｜顧問：${agentProfile?.agentName || '專業顧問'}
+
+【一、物件基本資訊】
+- 案名／地址：${input.propertyName}
+- 目前開價：${input.askingPriceWan || '未填'} 萬
+- 建物總坪數：${input.buildingPing || '未填'} 坪
+- 格局：${input.layout || '未填'}
+- 屋齡：${input.buildingAge || '未填'} 年
+- 屋況與產品優勢：${input.propertyStrengths || '未填'}
+
+【二、市場與議價數據（屋主篇依據）】
+- 周邊近半年同類型實價登錄成交行情：
+${input.recentComps || '（尚未貼入實價明細，請依開價與一般台灣實務市場邏輯提供分析架構與提醒）'}
+- 目前周邊在售競品開價：
+${input.activeCompetitors || '（未填寫，請提醒補充競品比較）'}
+- 區域平均去化天數：${input.avgDaysOnMarket || '未填'} 天
+- 央行限貸／近期市場買氣觀察：${input.marketObservation || '央行信用管制下，買方自備款壓力增加、核貸審查趨嚴，追價意願轉趨理性保守'}
+
+【三、買方價值與生活機能（買方篇依據）】
+- 交通機能：${input.transport || '未填'}
+- 學區資源：${input.schoolDistrict || '未填'}
+- 商圈與生活採買：${input.commercialArea || '未填'}
+- 未來建設與區域利多：${input.futureDevelopment || '未填'}
+- 是否已附帶 AI 空間變裝前後對比圖：${hasStagedImage ? '是，報告內會自動展示 AI 空間變裝前後對比圖' : '否'}
+
+撰寫與專業規範：
+1. **上篇｜屋主議價報告書（核心目標：客觀數據溝通底價、化解屋主價格執念、促成理性讓利）**：
+     - 語氣須尊重屋主資產價值、以客觀實價數據與市場流動性說服，不可貶低物件。
+     - 若使用者貼入了多筆實價登錄與競品資料，請完整拆解整理進 compTableRows（計算或保留單價萬／坪，標示「實價成交」或「在售競品」）。若未提供明細，請產出 2～3 筆「待補齊參考欄位」或依描述合理拆解，絕不捏造虛假地址。
+     - 深度剖析去化天數拉長對持有成本與物件新鮮度（疲乏期）的風險，並結合台灣央行限貸令（成數緊縮、銀行鑑價保守）對買方出價能力的實質影響。
+     - 給出客觀「建議定價區間（開價策略／合理成交帶）」與 3 個具體可落地執行的「屋主讓利溝通話術與策略」。
+2. **下篇｜買方銷售報告書（核心目標：強化物件長期價值、降低老屋／裝潢抗性、促成安心出價）**：
+     - 系統性提煉交通、學區、商圈、未來建設四大支柱亮點（每項 2～3 句精煉有說服力敘述）。
+     - 提煉 3～4 項格局與屋況核心價值優勢。
+     - 撰寫一段針對「空間改造潛力」的帶看解說重點（呼應 AI 空間變裝示意圖，協助買方想像入住後的質感生活，同時強調實際屋況以現場為準）。
+     - 提供 3 項「促成出價行動建議」，請勿自己心算房貸月付金（月付金由前端系統精準公式呈現）。`;
+
+      const report = await generateJson(sdk.ai(req), prompt, reportSchema, 'smart', 4000);
+      res.json({ report });
+    } catch (err) {
+      sendAiError(res, err);
+    }
+  });
+
+  return router;
+}

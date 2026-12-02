@@ -1,4 +1,3 @@
-import { apiFetch } from '../utils/apiFetch';
 import React, { useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -17,9 +16,7 @@ import {
   AgentProfile,
   COMPLIANCE_DISCLAIMER,
   ComparisonLayout,
-  InteriorStyle,
   RoomStagingItem,
-  RoomType,
 } from '../types/workspace';
 import {
   renderBeforeAfterComparisonDataUrl,
@@ -37,14 +34,6 @@ interface Module3SpaceStagingProps {
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-const ROOM_TYPES: RoomType[] = ['客廳', '主臥', '次臥', '兒童房', '餐廳'];
-const INTERIOR_STYLES: { id: InteriorStyle; desc: string }[] = [
-  { id: '現代簡約', desc: '俐落線條・明亮通透' },
-  { id: '溫馨北歐', desc: '淺木暖調・家庭親和' },
-  { id: '質感輕奢', desc: '石紋金屬・飯店氛圍' },
-  { id: '日式無印', desc: '原木棉麻・舒壓留白' },
-];
-
 export default function Module3SpaceStaging({
   profile,
   items,
@@ -56,7 +45,6 @@ export default function Module3SpaceStaging({
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [sliderPos, setSliderPos] = useState(50);
   const [comparisonLayout, setComparisonLayout] = useState<ComparisonLayout>('horizontal');
-  const [processingId, setProcessingId] = useState<string | null>(null);
   const [savingDb, setSavingDb] = useState(false);
   const [dragging, setDragging] = useState(false);
   const sliderBoxRef = useRef<HTMLDivElement>(null);
@@ -90,7 +78,7 @@ export default function Module3SpaceStaging({
       const next = [...items, ...created];
       onChangeItems(next);
       setSelectedIdx(next.length - 1);
-      onNotify(`已上傳 ${created.length} 張原始屋況照片，請選擇空間與風格開始變裝。`, 'success');
+      onNotify(`已上傳 ${created.length} 張原始屋況照片，可在右側預覽。`, 'success');
     } catch (err: any) {
       onNotify(err?.message || '屋況照讀取失敗', 'error');
     } finally {
@@ -98,79 +86,10 @@ export default function Module3SpaceStaging({
     }
   };
 
-  const updateCurrentItem = (patch: Partial<RoomStagingItem>) => {
-    if (!currentItem) return;
-    const next = items.map((it) => (it.id === currentItem.id ? { ...it, ...patch } : it));
-    onChangeItems(next);
-  };
-
   const removeRoomItem = (id: string) => {
     const next = items.filter((it) => it.id !== id);
     onChangeItems(next);
     setSelectedIdx((prev) => Math.max(0, Math.min(prev, next.length - 1)));
-  };
-
-  const handleRunStaging = async () => {
-    if (!currentItem) {
-      onNotify('請先上傳 1～2 張原始屋況照片。', 'info');
-      return;
-    }
-
-    setProcessingId(currentItem.id);
-    try {
-      const res = await apiFetch('/api/ai/stage-room', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          photoDataUrl: currentItem.originalUrl,
-          roomType: currentItem.roomType,
-          interiorStyle: currentItem.interiorStyle,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'AI 空間變裝處理失敗');
-      }
-
-      const stagedRawUrl: string = data.imageDataUrl;
-      // Immediately render mandatory unremovable compliance single image & both comparison images via Canvas
-      const [stagedCompliantUrl, comparisonHorizontalUrl, comparisonVerticalUrl] =
-        await Promise.all([
-          renderStagedSingleDataUrl(stagedRawUrl, currentItem.roomType, currentItem.interiorStyle),
-          renderBeforeAfterComparisonDataUrl(
-            currentItem.originalUrl,
-            stagedRawUrl,
-            currentItem.roomType,
-            currentItem.interiorStyle,
-            'horizontal',
-            profile
-          ),
-          renderBeforeAfterComparisonDataUrl(
-            currentItem.originalUrl,
-            stagedRawUrl,
-            currentItem.roomType,
-            currentItem.interiorStyle,
-            'vertical',
-            profile
-          ),
-        ]);
-
-      updateCurrentItem({
-        stagedRawUrl,
-        stagedCompliantUrl,
-        comparisonHorizontalUrl,
-        comparisonVerticalUrl,
-      });
-      setSliderPos(50);
-      onNotify(
-        'AI 四合一空間變裝完成！已自動壓印合規警語，並同步連結至分頁四買方銷售報告書。',
-        'success'
-      );
-    } catch (err: any) {
-      onNotify(err?.message || '空間變裝過程發生錯誤', 'error');
-    } finally {
-      setProcessingId(null);
-    }
   };
 
   const updateSliderFromClientX = (clientX: number) => {
@@ -297,87 +216,14 @@ export default function Module3SpaceStaging({
           </div>
         </section>
 
-        {/* Room Type & Style Settings */}
         <section className="rounded-xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-bold text-[#1E293B]">
-            02. 設定空間類型與裝潢風格
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            AI 將同步執行：校正歪斜視角、提升採光、清空私人物品與雜物、依風格配置軟裝，並嚴格鎖定原樑柱門窗結構不變形。
+          <h2 className="text-base font-bold text-[#1E293B]">02. AI 空間變裝</h2>
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            AI 原照編輯暫停。仍可上傳與預覽屋況原照，或從作品紀錄載入既有變裝成果。
           </p>
-
-          <div className="mt-4">
-            <label className="mb-2 block text-xs font-semibold text-slate-700">
-              空間類型
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {ROOM_TYPES.map((rt) => {
-                const active = (currentItem?.roomType || '客廳') === rt;
-                return (
-                  <button
-                    key={rt}
-                    type="button"
-                    disabled={!currentItem}
-                    onClick={() => updateCurrentItem({ roomType: rt })}
-                    className={`whitespace-nowrap rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors disabled:opacity-50 ${
-                      active
-                        ? 'border-[#007A5E] bg-[#007A5E] text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {rt}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="mt-5">
-            <label className="mb-2 block text-xs font-semibold text-slate-700">
-              裝潢風格
-            </label>
-            <div className="grid grid-cols-2 gap-2.5">
-              {INTERIOR_STYLES.map((st) => {
-                const active = (currentItem?.interiorStyle || '現代簡約') === st.id;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    disabled={!currentItem}
-                    onClick={() => updateCurrentItem({ interiorStyle: st.id })}
-                    className={`rounded-lg border p-3 text-left transition-colors disabled:opacity-50 ${
-                      active
-                        ? 'border-[#007A5E] bg-[#ECFDF5] text-[#1E293B]'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="text-sm font-bold">{st.id}</div>
-                    <div className="mt-0.5 text-xs text-slate-500">{st.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="mt-5">
-            <button
-              type="button"
-              disabled={!currentItem || processingId !== null}
-              onClick={handleRunStaging}
-              className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#007A5E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#00624B] disabled:opacity-50"
-            >
-              {processingId ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Wand2 className="h-4 w-4" />
-              )}
-              <span>
-                {processingId
-                  ? '正在校正視角、清空雜物與生成虛擬家具...'
-                  : '一鍵執行 AI 四合一空間變裝'}
-              </span>
-            </button>
-          </div>
+          <button type="button" disabled className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-500">
+            <Wand2 className="h-4 w-4" /> 一鍵執行 AI 四合一空間變裝
+          </button>
         </section>
 
         {/* Mandatory Compliance Lock Info */}
@@ -427,7 +273,7 @@ export default function Module3SpaceStaging({
                 尚未上傳室內屋況照片
               </div>
               <p className="mt-1 max-w-sm text-xs text-slate-500">
-                請於左側上傳 1～2 張待優化的室內實景照，選擇空間與風格後即可進行 AI 四合一空間變裝。
+                請於左側上傳 1～2 張室內實景照，即可在此預覽原始屋況。
               </p>
             </div>
           ) : !currentItem.stagedRawUrl ? (
@@ -438,19 +284,8 @@ export default function Module3SpaceStaging({
                 className="h-full w-full object-cover"
               />
               <span className="absolute left-3 top-3 rounded-md bg-slate-900/80 px-2.5 py-1 text-xs font-semibold text-white">
-                原始屋況照（待執行變裝）
+                原始屋況照
               </span>
-              {processingId === currentItem.id && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/65 text-white backdrop-blur-[2px]">
-                  <Loader2 className="h-8 w-8 animate-spin text-emerald-300" />
-                  <p className="mt-3 text-sm font-bold">
-                    AI 正在進行四合一空間變裝...
-                  </p>
-                  <p className="mt-1 text-xs text-slate-200">
-                    校正視角 · 提升採光 · 清空雜物 · 配置「{currentItem.interiorStyle}」軟裝
-                  </p>
-                </div>
-              )}
             </div>
           ) : (
             <div

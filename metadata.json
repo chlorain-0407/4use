@@ -1,6 +1,6 @@
 {
   "name": "太平洋房屋 2026 AI 一站式工作台",
-  "description": "專為台灣太平洋房屋加盟店同仁打造的一站式 AI 房仲行銷與提案工作台，整合個人形象與社群圖卡、個人 IP 銷售帶看圖卡、AI 空間變裝前後對比及屋主議價與買方銷售雙向報告書。",
+  "description": "專為太平洋房屋同仁打造的房仲工作台，可製作個人社群與帶看圖卡、預覽屋況照片，並生成屋主議價及買方銷售報告書。",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

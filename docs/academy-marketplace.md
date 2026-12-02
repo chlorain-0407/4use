@@ -5,7 +5,7 @@
 - 執行環境使用 Node.js 20.19.x 或 22.12 以上。建議使用 Node.js 24。
 - 使用專案既有的 `bun.lock` 安裝時執行 `bun install --frozen-lockfile`。使用 npm 時執行 `npm install`。
 - 執行 `npm run build`，並以 `NODE_ENV=production` 執行 `npm start`。
-- AI 研究所會注入 SDK 設定。`GEMINI_API_KEY` 及 `MONGODB_URI` 由部署端的後端 Secrets 提供。Gemini 仍使用原有供應商金鑰，費用由該金鑰承擔。
+- AI 研究所會注入 SDK 設定，並依平台規則計算 AI 點數。`MONGODB_URI` 由部署端的後端 Secrets 提供。
 - `GET /__academy/selfcheck` 由 SDK 處理。平台連同簽章挑戰值送出請求，直接開啟此網址會得到未通過挑戰的回應。
 
 ## 公開路徑
@@ -15,7 +15,7 @@
 | `/api/health` | GET、HEAD | 服務啟動檢查，僅回傳 `{ "ok": true }` |
 | `/assets/*` | GET、HEAD | 正式建置產生的 JS、CSS 等靜態資源 |
 
-若市集表單要求逐一登記，請填部署時 `dist/index.html` 引用的實際資源名稱。本次建置是 `/assets/index-Bu07fipi.js` 和 `/assets/index-Cl8VL1J6.css`，檔名會隨建置內容改變。
+若市集表單要求逐一登記，請填部署時 `dist/index.html` 引用的實際資源名稱。檔名會隨建置內容改變。
 
 `/__academy/selfcheck` 是平台自檢；`/`、`/index.html`、`/api/me`、`/api/db/*` 與 `/api/ai/*` 是會員路徑。此版本沒有 LINE、金流或其他公開 webhook。
 
@@ -34,3 +34,10 @@
 - 後端 `deleteUserData(userUuid)` 會刪除該會員的個人檔案與作品。`DELETE /api/db/me` 供已驗證的會員刪除自己的資料。
 - SDK 接入前的紀錄沒有可驗證的會員編號。原資料留在 MongoDB，會員清單只讀取已確定歸屬的資料。若有舊資料需找回，應先由管理者逐筆核對平台會員編號及歸屬。
 - 正式上架前，在 AI 研究所測試環境執行平台自檢，並以兩個放行的會員帳號核對存檔、重新載入及各自的資料清單。
+
+## AI 功能與資料傳送
+
+- 平台 AI 使用 `fast` 撰寫問候標語、`smart` 產生帶看賣點與雙向報告、`image` 生成圖卡背景。
+- 帶看賣點可以將選用的物件照作為 OpenAI 格式的 `image_url` 傳給文字模型。需在市集測試站核驗目前 `smart` 模型與備援對附圖的支援。
+- SDK 2.7.0 只明列文生圖介面。個人形象照與空間變裝的原照編輯暫停。仍可上傳、預覽原照，直接套用個人原照與載入已儲存作品。
+- 上架文案與隱私聲明請更新為「生成時，選用的文字或物件照片會送往 AI 研究所平台 AI 處理」。工作台透過平台 SDK 提出生成請求，由平台分派模型。

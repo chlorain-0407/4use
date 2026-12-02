@@ -25,7 +25,7 @@ export function evaluateModule1Checks(
       id: 'm1-ip',
       label: '個人形象／Q 版主體照已就緒',
       passed: hasIp,
-      hint: '請於步驟 1 生成或套用個人照',
+      hint: '請於步驟 1 套用個人原照或已儲存的形象照',
     },
     {
       id: 'm1-copy',
@@ -115,7 +115,7 @@ export function evaluateModule3Checks(items: RoomStagingItem[]): CheckItem[] {
       id: 'm3-staged',
       label: '已完成 AI 四合一空間變裝',
       passed: hasStaged,
-      hint: '請選擇空間與風格並執行空間變裝',
+      hint: '可從作品紀錄載入已儲存的變裝結果',
     },
     {
       id: 'm3-disclaimer',
@@ -149,7 +149,7 @@ export function evaluateModule4Checks(
       id: 'm4-staging',
       label: '已帶入模組三 AI 空間變裝前後對比圖',
       passed: hasStagedComparison,
-      hint: '建議先於分頁三完成空間變裝以強化買方視覺說服力',
+      hint: '有已儲存的空間變裝作品時，可載入以加入前後對比圖',
     },
     {
       id: 'm4-mortgage',

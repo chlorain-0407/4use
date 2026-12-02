@@ -31,7 +31,7 @@ const MODULE_META: Record<ModuleId, { title: string; subtitle: string }> = {
   'personal-ip': {
     title: '01. 個人形象／Q 版照與社群應用圖卡',
     subtitle:
-      '由正面半身照生成商務形象照或個人 Q 版公仔照，搭配 AI 溫暖關懷文案與 3 款商務版型，Canvas 高畫質匯出零亂碼。',
+      '套用個人原照或已儲存的形象照，搭配 AI 關懷文案與商務版型製作社群圖卡。',
   },
   'listing-card': {
     title: '02. 結合個人 IP 之銷售帶看圖卡',
@@ -41,7 +41,7 @@ const MODULE_META: Record<ModuleId, { title: string; subtitle: string }> = {
   'space-staging': {
     title: '03. AI 空間變裝前後對比工具',
     subtitle:
-      '一鍵校正視角、提亮採光、清空雜物並配置擬真軟裝，嚴格鎖定原格局結構與強制壓印合規警語，自動帶入買方報告書。',
+      '預覽室內原照，或載入已儲存的變裝對比圖並帶入買方報告。',
   },
   'dual-report': {
     title: '04. 屋主議價與買方銷售雙向報告書',
