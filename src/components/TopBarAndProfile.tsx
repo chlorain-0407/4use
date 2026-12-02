@@ -1,13 +1,18 @@
-import React, { useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ChevronDown,
   ChevronUp,
+  Database,
   ImagePlus,
+  Loader2,
+  RefreshCw,
+  Save,
   Trash2,
   UserCheck,
   UserCircle2,
 } from 'lucide-react';
-import { AgentProfile, ModuleId } from '../types/workspace';
+import { AgentProfile, ModuleId, SavedProfileRecord } from '../types/workspace';
 import { readAndResizeImage } from '../utils/imageHelper';
 
 interface TopBarAndProfileProps {
@@ -21,10 +26,11 @@ interface TopBarAndProfileProps {
 }
 
 const MODULE_TABS: { id: ModuleId; label: string; shortLabel: string }[] = [
-  { id: 'personal-ip', label: '01 個人形象與社群圖卡', shortLabel: '01 形象圖卡' },
-  { id: 'listing-card', label: '02 個人IP銷售帶看圖卡', shortLabel: '02 帶看圖卡' },
-  { id: 'space-staging', label: '03 AI空間變裝對比', shortLabel: '03 空間變裝' },
-  { id: 'dual-report', label: '04 屋主議價與買方報告書', shortLabel: '04 雙向報告' },
+  { id: 'personal-ip', label: '01 形象圖卡', shortLabel: '01 形象圖卡' },
+  { id: 'listing-card', label: '02 帶看圖卡', shortLabel: '02 帶看圖卡' },
+  { id: 'space-staging', label: '03 空間變裝', shortLabel: '03 空間變裝' },
+  { id: 'dual-report', label: '04 雙向報告', shortLabel: '04 雙向報告' },
+  { id: 'saved-works', label: '05 作品紀錄', shortLabel: '05 作品紀錄' },
 ];
 
 export default function TopBarAndProfile({
@@ -37,6 +43,10 @@ export default function TopBarAndProfile({
   onNotify,
 }: TopBarAndProfileProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [savedProfiles, setSavedProfiles] = useState<SavedProfileRecord[]>([]);
+  const [loadingProfiles, setLoadingProfiles] = useState(false);
+  const [profileDbError, setProfileDbError] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const profileFieldsDone = [
     profile.brand,
@@ -44,6 +54,84 @@ export default function TopBarAndProfile({
     profile.agentName,
     profile.phone || profile.lineId,
   ].filter((v) => v.trim().length > 0).length;
+
+  const fetchSavedProfiles = useCallback(async () => {
+    setLoadingProfiles(true);
+    setProfileDbError(null);
+    try {
+      const res = await fetch('/api/db/profiles');
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || '無法讀取已儲存的個人檔案');
+      }
+      setSavedProfiles(Array.isArray(data.profiles) ? data.profiles : []);
+    } catch (err: any) {
+      setProfileDbError(err?.message || '資料庫暫時無法連線');
+      setSavedProfiles([]);
+    } finally {
+      setLoadingProfiles(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchSavedProfiles();
+  }, [fetchSavedProfiles]);
+
+  const handleSaveProfileToDb = async () => {
+    if (!profile.branchName.trim() || !profile.agentName.trim()) {
+      onNotify('請先填寫「分店名稱」與「同仁姓名」再儲存至資料庫。', 'info');
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      const res = await fetch('/api/db/profiles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profile),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || '儲存個人檔案失敗');
+      }
+      onNotify('個人檔案與專屬 IP 照已儲存至 MongoDB 資料庫。', 'success');
+      await fetchSavedProfiles();
+    } catch (err: any) {
+      onNotify(err?.message || '儲存失敗，請稍後再試', 'error');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleLoadSavedProfile = (rec: SavedProfileRecord) => {
+    onUpdateProfile({
+      brand: rec.brand || '太平洋房屋',
+      branchName: rec.branchName,
+      agentName: rec.agentName,
+      phone: rec.phone,
+      lineId: rec.lineId,
+      uploadedPortraits: rec.uploadedPortraits || [],
+      activeIpPhoto: rec.activeIpPhoto,
+      activeIpLabel: rec.activeIpLabel,
+    });
+    onNotify(`已載入「${rec.branchName} · ${rec.agentName}」個人檔案與 IP 資產。`, 'success');
+  };
+
+  const handleDeleteSavedProfile = async (id: string) => {
+    try {
+      const res = await fetch(`/api/db/profiles/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || '刪除檔案失敗');
+      }
+      setSavedProfiles((prev) => prev.filter((p) => p.id !== id));
+      onNotify('已從資料庫移除該筆個人檔案。', 'success');
+    } catch (err: any) {
+      onNotify(err?.message || '刪除個人檔案失敗', 'error');
+    }
+  };
 
   const handlePortraitUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -101,7 +189,7 @@ export default function TopBarAndProfile({
             </span>
           </button>
 
-          {/* Zone 2: 4 concise single-line navigation tabs */}
+          {/* Zone 2: 5 concise single-line navigation tabs */}
           <nav
             aria-label="主要功能模組"
             className="hidden items-center gap-6 lg:flex"
@@ -181,16 +269,31 @@ export default function TopBarAndProfile({
                   個人檔案與 IP 資產庫
                 </h2>
                 <p className="text-xs text-slate-500">
-                  填寫一次即自動帶入四大模組；所有資料僅暫存於本次瀏覽階段，重新整理即自動清空重置。
+                  填寫一次自動帶入四大模組，並可將檔案與專屬 IP 照儲存至 MongoDB 資料庫隨時跨裝置載入。
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onToggleProfile}
-                className="whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#1E293B]"
-              >
-                收合面板
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingProfile}
+                  onClick={handleSaveProfileToDb}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#007A5E] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#00624B] disabled:opacity-50"
+                >
+                  {savingProfile ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  <span>{savingProfile ? '儲存中...' : '儲存個人檔案至 MongoDB'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleProfile}
+                  className="whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#1E293B]"
+                >
+                  收合面板
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -355,6 +458,66 @@ export default function TopBarAndProfile({
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* MongoDB Saved Profiles Quick Strip (Loading / Error / Empty / Populated) */}
+            <div className="mt-4 border-t border-slate-100 pt-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Database className="h-3.5 w-3.5 text-[#007A5E]" />
+                  <span>MongoDB 已存同仁檔案（一鍵帶入）</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={loadingProfiles}
+                  onClick={fetchSavedProfiles}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-[#1E293B]"
+                >
+                  <RefreshCw className={`h-3 w-3 ${loadingProfiles ? 'animate-spin' : ''}`} />
+                  <span>重新整理</span>
+                </button>
+              </div>
+
+              {loadingProfiles ? (
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#007A5E]" />
+                  <span>正在讀取雲端個人檔案...</span>
+                </div>
+              ) : profileDbError ? (
+                <div className="flex items-center gap-2 text-xs text-red-600">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{profileDbError}</span>
+                </div>
+              ) : savedProfiles.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  尚無雲端個人檔案。填妥分店與姓名後點選「儲存個人檔案至 MongoDB」即可跨裝置快速帶入。
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {savedProfiles.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] pl-2 pr-1.5 py-1 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleLoadSavedProfile(rec)}
+                        className="font-semibold text-[#1E293B] hover:text-[#007A5E]"
+                      >
+                        {rec.branchName} · {rec.agentName}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSavedProfile(rec.id)}
+                        title="刪除此檔案"
+                        className="rounded p-0.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </section>

@@ -7,13 +7,16 @@ import {
   ListingCardState,
   ModuleId,
   RoomStagingItem,
+  SavedWorkRecord,
   SocialCardState,
+  WorkModuleType,
 } from './types/workspace';
 import TopBarAndProfile from './components/TopBarAndProfile';
 import Module1PersonalIP from './components/Module1PersonalIP';
 import Module2ListingCard from './components/Module2ListingCard';
 import Module3SpaceStaging from './components/Module3SpaceStaging';
 import Module4DualReport from './components/Module4DualReport';
+import SavedWorksView from './components/SavedWorksView';
 
 interface ToastState {
   id: number;
@@ -42,6 +45,11 @@ const MODULE_META: Record<ModuleId, { title: string; subtitle: string }> = {
     subtitle:
       '單一物件一次輸入，同步產出屋主議價分析與買方銷售簡報，整合空間變裝對比圖、前端精準房貸月付試算與 A4 列印分頁。',
   },
+  'saved-works': {
+    title: '05. MongoDB 雲端作品紀錄庫',
+    subtitle:
+      '所有作品與個人檔案皆透過 Node.js 後端安全存放於您的 MongoDB 資料庫，支援依模組篩選、一鍵載入編輯與管理刪除。',
+  },
 };
 
 export default function App() {
@@ -49,7 +57,6 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(true);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  // Pure in-memory session state (no localStorage/DB; refreshes cleanly reset everything)
   const [profile, setProfile] = useState<AgentProfile>({
     brand: '太平洋房屋',
     branchName: '',
@@ -146,6 +153,69 @@ export default function App() {
     setReportInput((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  // Unified MongoDB Save via Server-Side API (/api/db/works)
+  const saveWorkToMongo = useCallback(
+    async (
+      moduleType: WorkModuleType,
+      title: string,
+      summary: string,
+      previewImage: string | null,
+      payload: Record<string, unknown>
+    ) => {
+      try {
+        const res = await fetch('/api/db/works', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            moduleType,
+            title,
+            summary,
+            branchName: profile.branchName,
+            agentName: profile.agentName,
+            previewImage,
+            payload,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || '儲存至資料庫失敗');
+        }
+        notify(`已將「${title}」儲存至 MongoDB 資料庫，可於「05 作品紀錄」隨時載入。`, 'success');
+      } catch (err: any) {
+        notify(err?.message || '儲存至 MongoDB 失敗，請稍後再試。', 'error');
+      }
+    },
+    [profile.branchName, profile.agentName, notify]
+  );
+
+  // Restore saved MongoDB work directly back into its module
+  const handleLoadWorkFromMongo = useCallback(
+    (work: SavedWorkRecord) => {
+      const p = work.payload || {};
+      if (work.moduleType === 'social_card' && p.social) {
+        setSocial((prev) => ({ ...prev, ...p.social }));
+        setActiveModule('personal-ip');
+        notify(`已載入作品「${work.title}」至分頁一。`, 'success');
+      } else if (work.moduleType === 'listing_card' && p.listing) {
+        setListing((prev) => ({ ...prev, ...p.listing }));
+        setActiveModule('listing-card');
+        notify(`已載入作品「${work.title}」至分頁二。`, 'success');
+      } else if (work.moduleType === 'space_staging' && Array.isArray(p.stagedRooms)) {
+        setStagedRooms(p.stagedRooms);
+        setActiveModule('space-staging');
+        notify(`已載入空間變裝作品「${work.title}」至分頁三。`, 'success');
+      } else if (work.moduleType === 'dual_report') {
+        if (p.reportInput) setReportInput((prev) => ({ ...prev, ...p.reportInput }));
+        if (p.reportOutput) setReportOutput(p.reportOutput);
+        setActiveModule('dual-report');
+        notify(`已載入雙向報告書「${work.title}」至分頁四。`, 'success');
+      } else {
+        notify('作品資料格式不完整，無法載入。', 'error');
+      }
+    },
+    [notify]
+  );
+
   const currentMeta = MODULE_META[activeModule];
 
   return (
@@ -161,7 +231,6 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
-        {/* Clean Module Heading */}
         <div className="no-print mb-6 border-b border-slate-200 pb-4">
           <h1 className="text-xl font-extrabold tracking-tight text-[#1E293B] sm:text-2xl">
             {currentMeta.title}
@@ -176,6 +245,24 @@ export default function App() {
             social={social}
             onUpdateSocial={handleUpdateSocial}
             onOpenProfilePanel={() => setProfileOpen(true)}
+            onSaveToDb={(previewImage) => {
+              const fest =
+                social.purpose === 'festival'
+                  ? social.festivalPreset === '自訂節日'
+                    ? social.customFestival.trim() || '佳節'
+                    : social.festivalPreset
+                  : social.purpose === 'cover'
+                  ? 'LINE／FB 社群封面'
+                  : '早安問候圖卡';
+              const title = social.headline.trim() || `${fest}社群圖卡`;
+              return saveWorkToMongo(
+                'social_card',
+                title,
+                `${fest} · 版型 ${social.template}`,
+                previewImage,
+                { social }
+              );
+            }}
             onNotify={notify}
           />
         )}
@@ -187,6 +274,18 @@ export default function App() {
             listing={listing}
             onUpdateListing={handleUpdateListing}
             onJumpToModule1={() => setActiveModule('personal-ip')}
+            onSaveToDb={(previewImage) => {
+              const title =
+                listing.headline.trim() || listing.communityName.trim() || '銷售帶看圖卡';
+              const summary = [
+                listing.priceWan ? `${listing.priceWan}萬` : '',
+                listing.totalPing ? `${listing.totalPing}坪` : '',
+                listing.layout,
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              return saveWorkToMongo('listing_card', title, summary, previewImage, { listing });
+            }}
             onNotify={notify}
           />
         )}
@@ -196,6 +295,19 @@ export default function App() {
             profile={profile}
             items={stagedRooms}
             onChangeItems={setStagedRooms}
+            onSaveToDb={() => {
+              const firstStaged = stagedRooms.find((r) => r.stagedCompliantUrl);
+              const title = firstStaged
+                ? `AI 空間變裝・${firstStaged.roomType}（${firstStaged.interiorStyle}）`
+                : 'AI 空間變裝對比作品';
+              return saveWorkToMongo(
+                'space_staging',
+                title,
+                `共 ${stagedRooms.length} 張室內空間對比紀錄`,
+                firstStaged?.stagedCompliantUrl || null,
+                { stagedRooms }
+              );
+            }}
             onNotify={notify}
           />
         )}
@@ -209,6 +321,28 @@ export default function App() {
             onSetOutput={setReportOutput}
             stagedRooms={stagedRooms}
             onJumpToModule3={() => setActiveModule('space-staging')}
+            onSaveToDb={() => {
+              const title = reportInput.propertyName.trim() || '屋主議價與買方銷售雙向報告書';
+              const summary = [
+                reportInput.askingPriceWan ? `開價 ${reportInput.askingPriceWan}萬` : '',
+                reportInput.buildingPing ? `${reportInput.buildingPing}坪` : '',
+                reportInput.layout,
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              return saveWorkToMongo('dual_report', title, summary, null, {
+                reportInput,
+                reportOutput,
+              });
+            }}
+            onNotify={notify}
+          />
+        )}
+
+        {activeModule === 'saved-works' && (
+          <SavedWorksView
+            onLoadWork={handleLoadWorkFromMongo}
+            onJumpToStart={() => setActiveModule('personal-ip')}
             onNotify={notify}
           />
         )}
@@ -217,13 +351,10 @@ export default function App() {
       <footer className="no-print mt-12 border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-slate-500 sm:px-6 lg:px-8">
           <span>太平洋房屋 2026 AI 一站式工作台</span>
-          <span>
-            全站不保留個人資料與圖檔，重新整理頁面即自動清空重置。
-          </span>
+          <span>全端 Node.js 後端架構 · 個人檔案與作品資料安全存放於 MongoDB 資料庫</span>
         </div>
       </footer>
 
-      {/* Non-blocking Toast Banner */}
       {toast && (
         <div
           role="status"

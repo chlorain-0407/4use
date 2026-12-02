@@ -1,4 +1,43 @@
-export type ModuleId = 'personal-ip' | 'listing-card' | 'space-staging' | 'dual-report';
+export type ModuleId =
+  | 'personal-ip'
+  | 'listing-card'
+  | 'space-staging'
+  | 'dual-report'
+  | 'saved-works';
+
+export type WorkModuleType =
+  | 'social_card'
+  | 'listing_card'
+  | 'space_staging'
+  | 'dual_report';
+
+export interface SavedProfileRecord {
+  id: string;
+  profileKey: string;
+  brand: string;
+  branchName: string;
+  agentName: string;
+  phone: string;
+  lineId: string;
+  uploadedPortraits: string[];
+  activeIpPhoto: string | null;
+  activeIpLabel: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedWorkRecord {
+  id: string;
+  moduleType: WorkModuleType;
+  title: string;
+  summary: string;
+  branchName: string;
+  agentName: string;
+  previewImage: string | null;
+  payload: Record<string, any>;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface AgentProfile {
   brand: string;

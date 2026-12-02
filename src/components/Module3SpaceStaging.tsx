@@ -7,6 +7,7 @@ import {
   Loader2,
   MoveHorizontal,
   Rows2,
+  Save,
   ShieldCheck,
   Trash2,
   Wand2,
@@ -31,6 +32,7 @@ interface Module3SpaceStagingProps {
   profile: AgentProfile;
   items: RoomStagingItem[];
   onChangeItems: (items: RoomStagingItem[]) => void;
+  onSaveToDb: () => Promise<void>;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -46,6 +48,7 @@ export default function Module3SpaceStaging({
   profile,
   items,
   onChangeItems,
+  onSaveToDb,
   onNotify,
 }: Module3SpaceStagingProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -53,6 +56,7 @@ export default function Module3SpaceStaging({
   const [sliderPos, setSliderPos] = useState(50);
   const [comparisonLayout, setComparisonLayout] = useState<ComparisonLayout>('horizontal');
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [savingDb, setSavingDb] = useState(false);
   const [dragging, setDragging] = useState(false);
   const sliderBoxRef = useRef<HTMLDivElement>(null);
 
@@ -560,6 +564,27 @@ export default function Module3SpaceStaging({
                 <span>
                   下載前後對比圖檔（{comparisonLayout === 'horizontal' ? '左右並排' : '上下對比'}）
                 </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!currentItem?.stagedRawUrl || savingDb}
+                onClick={async () => {
+                  setSavingDb(true);
+                  try {
+                    await onSaveToDb();
+                  } finally {
+                    setSavingDb(false);
+                  }
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#007A5E] bg-white px-4 py-2.5 text-sm font-semibold text-[#007A5E] transition-colors hover:bg-[#ECFDF5] disabled:opacity-45"
+              >
+                {savingDb ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                <span>{savingDb ? '儲存中...' : '儲存變裝成果至 MongoDB'}</span>
               </button>
             </div>
           </div>

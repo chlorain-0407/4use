@@ -10,6 +10,7 @@ import {
   Maximize2,
   Minimize2,
   Printer,
+  Save,
   ShoppingBag,
   Sparkles,
   TrainFront,
@@ -34,6 +35,7 @@ interface Module4DualReportProps {
   onSetOutput: (out: DualReportOutput | null) => void;
   stagedRooms: RoomStagingItem[];
   onJumpToModule3: () => void;
+  onSaveToDb: () => Promise<void>;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -45,9 +47,11 @@ export default function Module4DualReport({
   onSetOutput,
   stagedRooms,
   onJumpToModule3,
+  onSaveToDb,
   onNotify,
 }: Module4DualReportProps) {
   const [loading, setLoading] = useState(false);
+  const [savingDb, setSavingDb] = useState(false);
   const [activeDoc, setActiveDoc] = useState<'seller' | 'buyer'>('seller');
   const [presentationMode, setPresentationMode] = useState(false);
 
@@ -934,6 +938,26 @@ export default function Module4DualReport({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!output || savingDb}
+                  onClick={async () => {
+                    setSavingDb(true);
+                    try {
+                      await onSaveToDb();
+                    } finally {
+                      setSavingDb(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#007A5E] bg-white px-3.5 py-2 text-xs font-semibold text-[#007A5E] transition-colors hover:bg-[#ECFDF5] disabled:opacity-45"
+                >
+                  {savingDb ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  <span>{savingDb ? '儲存中...' : '儲存至資料庫'}</span>
+                </button>
                 <button
                   type="button"
                   disabled={!output}

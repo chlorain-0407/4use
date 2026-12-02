@@ -5,6 +5,7 @@ import {
   Image as ImageIcon,
   Loader2,
   RefreshCw,
+  Save,
   Sparkles,
   UserCheck,
   Wand2,
@@ -27,6 +28,7 @@ interface Module1PersonalIPProps {
   social: SocialCardState;
   onUpdateSocial: (patch: Partial<SocialCardState>) => void;
   onOpenProfilePanel: () => void;
+  onSaveToDb: (previewImage: string | null) => Promise<void>;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -68,12 +70,14 @@ export default function Module1PersonalIP({
   social,
   onUpdateSocial,
   onOpenProfilePanel,
+  onSaveToDb,
   onNotify,
 }: Module1PersonalIPProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [loadingIp, setLoadingIp] = useState(false);
   const [loadingSlogans, setLoadingSlogans] = useState(false);
   const [loadingBg, setLoadingBg] = useState(false);
+  const [savingDb, setSavingDb] = useState(false);
 
   const checks = evaluateModule1Checks(profile, social);
 
@@ -569,6 +573,29 @@ export default function Module1PersonalIP({
               >
                 <Download className="h-4 w-4" />
                 <span>下載無損 PNG</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingDb}
+                onClick={async () => {
+                  setSavingDb(true);
+                  try {
+                    const preview = canvasRef.current
+                      ? canvasRef.current.toDataURL('image/jpeg', 0.72)
+                      : null;
+                    await onSaveToDb(preview);
+                  } finally {
+                    setSavingDb(false);
+                  }
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#007A5E] bg-white px-4 py-2.5 text-sm font-semibold text-[#007A5E] transition-colors hover:bg-[#ECFDF5] disabled:opacity-50"
+              >
+                {savingDb ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                <span>{savingDb ? '儲存中...' : '儲存作品至 MongoDB'}</span>
               </button>
             </div>
           </div>

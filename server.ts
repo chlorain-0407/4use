@@ -3,6 +3,8 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import { dbRouter } from './server/dbRoutes.ts';
+import { warmupDatabase } from './server/db.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -89,6 +91,9 @@ app.use(express.json({ limit: '25mb' }));
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
+
+// MongoDB Persistence API Routes (all DB access strictly server-side)
+app.use('/api/db', dbRouter);
 
 // 1. Module 1 Step 1: Generate Personal Business Portrait or Chibi IP Figure
 app.post('/api/ai/generate-ip', async (req, res) => {
@@ -601,6 +606,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
+    void warmupDatabase();
   });
 }
 
