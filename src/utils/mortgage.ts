@@ -1,6 +1,6 @@
 export interface MortgageParams {
   priceWan: number;
-  loanRatioPercent: number;
+  loanRatioPercent: number | '';
   annualRatePercent: number;
   years: number;
   graceYears: number;
@@ -16,8 +16,7 @@ export interface MortgageScenarioRow {
   amortizedMonthlyTwd: number;
 }
 
-export interface MortgageResult {
-  valid: boolean;
+export type MortgageResult = {
   priceWan: number;
   downPaymentWan: number;
   loanAmountWan: number;
@@ -30,6 +29,16 @@ export interface MortgageResult {
   totalInterestWan: number;
   totalPaymentWan: number;
   scenarios: MortgageScenarioRow[];
+} & (
+  | { valid: true; loanRatioPercent: number }
+  | { valid: false; loanRatioPercent: null }
+);
+
+export const MIN_LOAN_RATIO = 10;
+export const MAX_LOAN_RATIO = 90;
+
+export function isValidLoanRatio(value: MortgageParams['loanRatioPercent']): value is number {
+  return typeof value === 'number' && value >= MIN_LOAN_RATIO && value <= MAX_LOAN_RATIO;
 }
 
 function calcAmortizedMonthly(principalTwd: number, monthlyRate: number, months: number): number {
@@ -41,15 +50,16 @@ function calcAmortizedMonthly(principalTwd: number, monthlyRate: number, months:
 
 export function calculateMortgage(params: MortgageParams): MortgageResult {
   const priceWan = Number.isFinite(params.priceWan) && params.priceWan > 0 ? params.priceWan : 0;
-  const loanRatioPercent = Math.min(95, Math.max(10, Number(params.loanRatioPercent) || 80));
+  const loanRatioPercent = params.loanRatioPercent;
   const annualRatePercent = Math.min(15, Math.max(0.1, Number(params.annualRatePercent) || 2.2));
   const years = Math.min(40, Math.max(5, Math.round(Number(params.years) || 30)));
   const graceYears = Math.min(Math.min(5, years - 1), Math.max(0, Math.round(Number(params.graceYears) || 0)));
 
-  if (priceWan <= 0) {
+  if (priceWan <= 0 || !isValidLoanRatio(loanRatioPercent)) {
     return {
       valid: false,
-      priceWan: 0,
+      priceWan,
+      loanRatioPercent: null,
       downPaymentWan: 0,
       loanAmountWan: 0,
       loanPrincipalTwd: 0,
@@ -106,6 +116,7 @@ export function calculateMortgage(params: MortgageParams): MortgageResult {
   return {
     valid: true,
     priceWan,
+    loanRatioPercent,
     downPaymentWan,
     loanAmountWan,
     loanPrincipalTwd,

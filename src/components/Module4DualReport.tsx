@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Building2,
@@ -24,7 +24,8 @@ import {
   RoomStagingItem,
 } from '../types/workspace';
 import { evaluateModule4Checks } from '../utils/checklists';
-import { calculateMortgage, formatTwd } from '../utils/mortgage';
+import { calculateMortgage, formatTwd, isValidLoanRatio, MAX_LOAN_RATIO, MIN_LOAN_RATIO } from '../utils/mortgage';
+import { getReportSourceKey } from '../utils/reportSource';
 import ChecklistPanel from './ChecklistPanel';
 
 interface Module4DualReportProps {
@@ -32,7 +33,9 @@ interface Module4DualReportProps {
   input: DualReportInput;
   onUpdateInput: (patch: Partial<DualReportInput>) => void;
   output: DualReportOutput | null;
-  onSetOutput: (out: DualReportOutput | null) => void;
+  reportNeedsUpdate: boolean;
+  reportNeedsReview: boolean;
+  onSetOutput: (output: DualReportOutput, sourceKey: string) => void;
   stagedRooms: RoomStagingItem[];
   onJumpToModule3: () => void;
   onSaveToDb: () => Promise<void>;
@@ -44,6 +47,8 @@ export default function Module4DualReport({
   input,
   onUpdateInput,
   output,
+  reportNeedsUpdate,
+  reportNeedsReview,
   onSetOutput,
   stagedRooms,
   onJumpToModule3,
@@ -54,6 +59,12 @@ export default function Module4DualReport({
   const [savingDb, setSavingDb] = useState(false);
   const [activeDoc, setActiveDoc] = useState<'seller' | 'buyer'>('seller');
   const [presentationMode, setPresentationMode] = useState(false);
+  const generationRequest = useRef<AbortController | null>(null);
+  const loanRatioValid = isValidLoanRatio(input.loanRatioPercent);
+  const loanRatioHint = `請輸入 ${MIN_LOAN_RATIO}% 到 ${MAX_LOAN_RATIO}% 的貸款成數。`;
+  const canDeliverReport = Boolean(output && !reportNeedsReview && loanRatioValid && !loading);
+
+  useEffect(() => () => generationRequest.current?.abort(), []);
 
   const completedStagedRooms = useMemo(
     () => stagedRooms.filter((r) => Boolean(r.stagedRawUrl && r.stagedCompliantUrl)),
@@ -93,15 +104,20 @@ export default function Module4DualReport({
   );
 
   const handleGenerateDualReport = async () => {
+    if (generationRequest.current || !loanRatioValid) return;
     if (!input.propertyName.trim()) {
       onNotify('請先填寫「案名／地址」與基本物件資訊。', 'info');
       return;
     }
 
+    const sourceKey = getReportSourceKey(input);
+    const request = new AbortController();
+    generationRequest.current = request;
     setLoading(true);
     try {
       const res = await fetch('/api/ai/dual-report', {
         method: 'POST',
+        signal: request.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           input,
@@ -119,20 +135,21 @@ export default function Module4DualReport({
       if (!res.ok) {
         throw new Error(data.error || '雙向報告書生成失敗');
       }
-      onSetOutput(data.report);
+      if (request.signal.aborted) return;
+      onSetOutput(data.report, sourceKey);
       onNotify('上篇（屋主議價報告書）與下篇（買方銷售報告書）已同步生成完成！', 'success');
     } catch (err: any) {
-      onNotify(err?.message || '生成報告書時發生錯誤', 'error');
+      if (!request.signal.aborted) {
+        onNotify(err?.message || '生成報告書時發生錯誤', 'error');
+      }
     } finally {
-      setLoading(false);
+      generationRequest.current = null;
+      if (!request.signal.aborted) setLoading(false);
     }
   };
 
   const handlePrintPdf = () => {
-    if (!output) {
-      onNotify('請先生成雙向報告書後再列印或另存 PDF。', 'info');
-      return;
-    }
+    if (!canDeliverReport) return;
     window.print();
   };
 
@@ -480,13 +497,13 @@ export default function Module4DualReport({
             <>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <div className="text-xs text-slate-500">自備款（{100 - input.loanRatioPercent}%）</div>
+                  <div className="text-xs text-slate-500">自備款（{Number((100 - mortgage.loanRatioPercent).toFixed(8))}%）</div>
                   <div className="mt-1 font-mono-num text-lg font-extrabold text-[#1E293B]">
                     {mortgage.downPaymentWan.toLocaleString()} 萬
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <div className="text-xs text-slate-500">貸款總額（{input.loanRatioPercent}%）</div>
+                  <div className="text-xs text-slate-500">貸款總額（{mortgage.loanRatioPercent}%）</div>
                   <div className="mt-1 font-mono-num text-lg font-extrabold text-[#1E293B]">
                     {mortgage.loanAmountWan.toLocaleString()} 萬
                   </div>
@@ -822,20 +839,27 @@ export default function Module4DualReport({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label htmlFor="report-loan-ratio" className="mb-1 block text-xs font-semibold text-slate-700">
                     貸款成數（%）
                   </label>
                   <input
                     type="number"
-                    min={10}
-                    max={90}
-                    step={5}
+                    id="report-loan-ratio"
+                    min={MIN_LOAN_RATIO}
+                    max={MAX_LOAN_RATIO}
+                    step="any"
+                    required
+                    aria-invalid={!loanRatioValid}
+                    aria-describedby="report-loan-ratio-hint"
                     value={input.loanRatioPercent}
                     onChange={(e) =>
-                      onUpdateInput({ loanRatioPercent: Number(e.target.value) || 80 })
+                      onUpdateInput({ loanRatioPercent: e.target.value === '' ? '' : e.target.valueAsNumber })
                     }
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-mono-num text-[#1E293B] focus:border-[#007A5E] focus:outline-none focus:ring-2 focus:ring-[#007A5E]/15"
                   />
+                  <p id="report-loan-ratio-hint" className={loanRatioValid ? 'mt-1 text-xs text-slate-500' : 'mt-1 text-xs text-red-700'}>
+                    {loanRatioHint}
+                  </p>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -888,7 +912,7 @@ export default function Module4DualReport({
             <div className="mt-5">
               <button
                 type="button"
-                disabled={loading}
+                disabled={loading || !loanRatioValid}
                 onClick={handleGenerateDualReport}
                 className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#007A5E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#00624B] disabled:opacity-60"
               >
@@ -940,7 +964,7 @@ export default function Module4DualReport({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={!output || savingDb}
+                  disabled={!canDeliverReport || savingDb}
                   onClick={async () => {
                     setSavingDb(true);
                     try {
@@ -960,7 +984,7 @@ export default function Module4DualReport({
                 </button>
                 <button
                   type="button"
-                  disabled={!output}
+                  disabled={!canDeliverReport}
                   onClick={() => setPresentationMode(true)}
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#1E293B] transition-colors hover:bg-slate-50 disabled:opacity-45"
                 >
@@ -969,7 +993,7 @@ export default function Module4DualReport({
                 </button>
                 <button
                   type="button"
-                  disabled={!output}
+                  disabled={!canDeliverReport}
                   onClick={handlePrintPdf}
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1E293B] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-45"
                 >
@@ -980,6 +1004,13 @@ export default function Module4DualReport({
             </div>
 
             {/* Report Content Preview */}
+            {(reportNeedsUpdate || reportNeedsReview) && (
+              <p role="status" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                {reportNeedsUpdate
+                  ? '物件資料已變更。請重新生成雙向報告，才能儲存、簡報或列印。'
+                  : '這份舊報告可供預覽。請重新生成雙向報告，才能儲存、簡報或列印。'}
+              </p>
+            )}
             {!output ? (
               <div className="flex min-h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
                 <FileText className="h-10 w-10 text-slate-400" />
@@ -1007,7 +1038,7 @@ export default function Module4DualReport({
       </div>
 
       {/* Full-Screen Tablet Presentation Mode Overlay */}
-      {presentationMode && output && (
+      {presentationMode && canDeliverReport && (
         <div className="no-print fixed inset-0 z-50 flex flex-col bg-[#F8FAFC]">
           <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3.5">
             <div className="flex items-center gap-3">
@@ -1075,7 +1106,7 @@ export default function Module4DualReport({
       )}
 
       {/* Dedicated A4 Print / Save PDF Root (hidden on screen, cleanly paginated on print) */}
-      {output && (
+      {canDeliverReport && (
         <div className="print-only print-report-root hidden">
           <div>{renderSellerReportBody(false)}</div>
           <div className="print-page-break">{renderBuyerReportBody(false)}</div>
