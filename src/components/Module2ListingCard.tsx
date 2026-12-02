@@ -506,7 +506,7 @@ export default function Module2ListingCard({
                     尚未嵌入個人形象／Q 版 IP 照（必備防呆提醒）
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-amber-800">
-                    銷售帶看圖卡必須於右下角嵌入本人個人形象照或 Q 版照與預約賞屋專線，才能完成匯出。請前往分頁一生成並儲存，或直接補傳個人照。
+                    銷售帶看圖卡匯出前需加入本人形象照與預約賞屋專線。可在分頁一套用原照、載入已儲存的形象照，或直接補傳個人照。
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <button
