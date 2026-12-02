@@ -124,7 +124,7 @@ export interface DualReportInput {
   commercialArea: string;
   futureDevelopment: string;
   estimatedDealPriceWan: string;
-  loanRatioPercent: number;
+  loanRatioPercent: number | '';
   annualRatePercent: number;
   loanYears: number;
   graceYears: number;

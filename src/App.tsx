@@ -17,6 +17,8 @@ import Module2ListingCard from './components/Module2ListingCard';
 import Module3SpaceStaging from './components/Module3SpaceStaging';
 import Module4DualReport from './components/Module4DualReport';
 import SavedWorksView from './components/SavedWorksView';
+import { isValidLoanRatio } from './utils/mortgage';
+import { getReportSourceKey } from './utils/reportSource';
 
 interface ToastState {
   id: number;
@@ -50,6 +52,28 @@ const MODULE_META: Record<ModuleId, { title: string; subtitle: string }> = {
     subtitle:
       '所有作品與個人檔案皆透過 Node.js 後端安全存放於您的 MongoDB 資料庫，支援依模組篩選、一鍵載入編輯與管理刪除。',
   },
+};
+
+const DEFAULT_REPORT_INPUT: DualReportInput = {
+  propertyName: '',
+  askingPriceWan: '',
+  buildingPing: '',
+  layout: '',
+  buildingAge: '',
+  propertyStrengths: '',
+  recentComps: '',
+  activeCompetitors: '',
+  avgDaysOnMarket: '',
+  marketObservation: '',
+  transport: '',
+  schoolDistrict: '',
+  commercialArea: '',
+  futureDevelopment: '',
+  estimatedDealPriceWan: '',
+  loanRatioPercent: 80,
+  annualRatePercent: 2.2,
+  loanYears: 30,
+  graceYears: 0,
 };
 
 export default function App() {
@@ -100,29 +124,17 @@ export default function App() {
 
   const [stagedRooms, setStagedRooms] = useState<RoomStagingItem[]>([]);
 
-  const [reportInput, setReportInput] = useState<DualReportInput>({
-    propertyName: '',
-    askingPriceWan: '',
-    buildingPing: '',
-    layout: '',
-    buildingAge: '',
-    propertyStrengths: '',
-    recentComps: '',
-    activeCompetitors: '',
-    avgDaysOnMarket: '',
-    marketObservation: '',
-    transport: '',
-    schoolDistrict: '',
-    commercialArea: '',
-    futureDevelopment: '',
-    estimatedDealPriceWan: '',
-    loanRatioPercent: 80,
-    annualRatePercent: 2.2,
-    loanYears: 30,
-    graceYears: 0,
-  });
-
-  const [reportOutput, setReportOutput] = useState<DualReportOutput | null>(null);
+  const [reportInput, setReportInput] = useState<DualReportInput>(DEFAULT_REPORT_INPUT);
+  const [reportDraft, setReportDraft] = useState<{
+    output: DualReportOutput;
+    sourceKey: string;
+    verifiedSource: boolean;
+  } | null>(null);
+  const currentReportSourceKey = getReportSourceKey(reportInput);
+  const reportMatchesInput = reportDraft?.sourceKey === currentReportSourceKey;
+  const reportOutput = reportMatchesInput ? reportDraft?.output ?? null : null;
+  const reportNeedsUpdate = Boolean(reportDraft && !reportMatchesInput);
+  const reportNeedsReview = Boolean(reportDraft && reportMatchesInput && !reportDraft.verifiedSource);
 
   const notify = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setToast({ id: Date.now(), message, type });
@@ -204,9 +216,15 @@ export default function App() {
         setStagedRooms(p.stagedRooms);
         setActiveModule('space-staging');
         notify(`已載入空間變裝作品「${work.title}」至分頁三。`, 'success');
-      } else if (work.moduleType === 'dual_report') {
-        if (p.reportInput) setReportInput((prev) => ({ ...prev, ...p.reportInput }));
-        if (p.reportOutput) setReportOutput(p.reportOutput);
+      } else if (work.moduleType === 'dual_report' && p.reportInput) {
+        const savedInput = { ...DEFAULT_REPORT_INPUT, ...p.reportInput };
+        const savedSourceKey = typeof p.reportSourceKey === 'string' ? p.reportSourceKey : null;
+        setReportInput(savedInput);
+        setReportDraft(p.reportOutput ? {
+          output: p.reportOutput,
+          sourceKey: savedSourceKey ?? getReportSourceKey(savedInput),
+          verifiedSource: savedSourceKey !== null,
+        } : null);
         setActiveModule('dual-report');
         notify(`已載入雙向報告書「${work.title}」至分頁四。`, 'success');
       } else {
@@ -318,10 +336,13 @@ export default function App() {
             input={reportInput}
             onUpdateInput={handleUpdateReportInput}
             output={reportOutput}
-            onSetOutput={setReportOutput}
+            reportNeedsUpdate={reportNeedsUpdate}
+            reportNeedsReview={reportNeedsReview}
+            onSetOutput={(output, sourceKey) => setReportDraft({ output, sourceKey, verifiedSource: true })}
             stagedRooms={stagedRooms}
             onJumpToModule3={() => setActiveModule('space-staging')}
-            onSaveToDb={() => {
+            onSaveToDb={async () => {
+              if (!reportOutput || reportNeedsReview || !isValidLoanRatio(reportInput.loanRatioPercent)) return;
               const title = reportInput.propertyName.trim() || '屋主議價與買方銷售雙向報告書';
               const summary = [
                 reportInput.askingPriceWan ? `開價 ${reportInput.askingPriceWan}萬` : '',
@@ -333,6 +354,7 @@ export default function App() {
               return saveWorkToMongo('dual_report', title, summary, null, {
                 reportInput,
                 reportOutput,
+                reportSourceKey: currentReportSourceKey,
               });
             }}
             onNotify={notify}
