@@ -110,7 +110,8 @@ export async function generatePhotoEdit(
   ai: AcademyAI,
   prompt: string,
   references: string[],
-  size: '1024x1024' | '1536x1024'
+  size: '1024x1024' | '1536x1024',
+  subject: 'portrait' | 'room'
 ) {
   // SDK 2.7 forwards extra fields unchanged. The runtime's acceptance of image references is under trial.
   const result = await ai.images.generate({
@@ -120,8 +121,25 @@ export async function generatePhotoEdit(
     size,
     image: references,
   });
-  return imageDataUrl(result.data?.[0]?.b64_json, '平台未回傳可用的原照編輯圖片，請稍後再試。');
+  const edited = imageDataUrl(result.data?.[0]?.b64_json, '平台未回傳可用的原照編輯圖片，請稍後再試。');
+  const criteria = subject === 'portrait'
+    ? '比較可見的五官比例，包括眼型與眼距、眉形、鼻形、嘴形及臉部輪廓。畫風、服裝和背景可不同。能否看出五官一致才是判準，請勿猜測身分。'
+    : '比較原有門窗和開口的位置與數量、樑柱、固定牆面、天花板及房間比例與拍攝視角。活動家具、可移動雜物和燈光可變。固定結構被遮住而無法核對時，請判為無法確認。';
+  const review = await generateJson(ai, [
+    { type: 'text', text: `第一張是原照，第二張是生成結果。${criteria} 請實際檢查兩張圖。任一關鍵特徵不符回報 mismatch，未看見兩張圖或無法核對回報 unclear，僅在可逐項確認時回報 pass。reason 使用繁體中文簡述具體差異。` },
+    { type: 'image_url', image_url: { url: references[0] } },
+    { type: 'image_url', image_url: { url: edited } },
+  ], z.object({
+    verdict: z.enum(['pass', 'mismatch', 'unclear']),
+    reason: z.string().trim().min(1).max(180),
+  }), 'smart', 500);
+  if (review.verdict !== 'pass') {
+    throw new PhotoReviewError(review.reason);
+  }
+  return edited;
 }
+
+class PhotoReviewError extends Error {}
 
 function imageDataUrl(encoded: unknown, errorMessage: string) {
   if (typeof encoded === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
@@ -148,6 +166,10 @@ const platformMessages: Record<string, string> = {
 };
 
 export function sendAiError(res: Response, error: unknown, photoEdit = false) {
+  if (error instanceof PhotoReviewError) {
+    res.status(422).json({ code: 'PHOTO_REVIEW_FAILED', error: `照片未通過與原照的比對。${error.message}` });
+    return;
+  }
   if (error instanceof AcademyError) {
     const expired = error.code === 'IDENTITY_EXPIRED';
     const code = expired ? 'LOGIN_REQUIRED' : error.code;

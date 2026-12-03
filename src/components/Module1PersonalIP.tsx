@@ -237,7 +237,7 @@ export default function Module1PersonalIP({
                 01. 生成個人形象／Q 版 IP 主體照
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                試用功能。生成時會把上傳原照送給平台 AI，請先比對生成結果與本人原照。
+                平台 AI 會生成並比對原照，兩個步驟可能使用點數。請確認五官相似後再套用。
               </p>
             </div>
             <span className="shrink-0 text-xs font-medium text-slate-500">

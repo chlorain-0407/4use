@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createAiRouter } from './server/aiRoutes.ts';
+import { createPropertyImportRouter } from './server/propertyImportRoutes.ts';
 import { dbRouter } from './server/dbRoutes.ts';
 import { warmupDatabase } from './server/db.ts';
 import { academy, requireAcademyMember } from './server/academy.ts';
@@ -29,6 +30,7 @@ app.get('/api/me', (req, res) => {
 app.use('/api/db', dbRouter);
 
 app.use('/api/ai', createAiRouter());
+app.use('/api/property-import', createPropertyImportRouter());
 
 async function startServer() {
   app.use('/api', (_req, res) => {

@@ -104,6 +104,7 @@ export interface RoomStagingItem {
   interiorStyle: InteriorStyle;
   stagedRawUrl: string | null;
   stagedCompliantUrl: string | null;
+  structureReviewed?: boolean;
   comparisonHorizontalUrl: string | null;
   comparisonVerticalUrl: string | null;
 }
