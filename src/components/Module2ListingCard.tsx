@@ -1,4 +1,5 @@
 import { apiFetch } from '../utils/apiFetch';
+import PropertyImportPanel from './PropertyImportPanel';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -186,6 +187,16 @@ export default function Module2ListingCard({
     <div className="grid grid-cols-1 gap-8 xl:grid-cols-12">
       {/* Left Input & Controls */}
       <div className="space-y-6 xl:col-span-6">
+        <PropertyImportPanel
+          state={listing}
+          mapping={{ propertyName: 'communityName', priceWan: 'priceWan', totalPing: 'totalPing', layout: 'layout', floor: 'floor', features: 'keywords' }}
+          onApply={(patch) => {
+            onUpdateListing(patch);
+            if (listing.headline || listing.subheadline || listing.highlights.some(Boolean)) {
+              onNotify('物件資料已更新，使用前請核對既有主標與賣點。', 'info');
+            }
+          }}
+        />
         {/* Section 1: Property Photos (1-3) */}
         <section className="rounded-xl border border-slate-200 bg-white p-6">
           <div className="mb-3 flex items-center justify-between gap-2">

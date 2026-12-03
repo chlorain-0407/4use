@@ -330,16 +330,16 @@ export default function App() {
             items={stagedRooms}
             onChangeItems={setStagedRooms}
             onSaveToDb={() => {
-              const firstStaged = stagedRooms.find((r) => r.stagedCompliantUrl);
-              const title = firstStaged
-                ? `AI 空間變裝・${firstStaged.roomType}（${firstStaged.interiorStyle}）`
-                : 'AI 空間變裝對比作品';
+              const reviewedRooms = stagedRooms.filter((r) => r.structureReviewed && r.stagedCompliantUrl);
+              const firstStaged = reviewedRooms[0];
+              if (!firstStaged) return Promise.resolve();
+              const title = `AI 空間變裝・${firstStaged.roomType}（${firstStaged.interiorStyle}）`;
               return saveWorkToMongo(
                 'space_staging',
                 title,
-                `共 ${stagedRooms.length} 張室內空間對比紀錄`,
-                firstStaged?.stagedCompliantUrl || null,
-                { stagedRooms }
+                `共 ${reviewedRooms.length} 張室內空間對比紀錄`,
+                firstStaged.stagedCompliantUrl,
+                { stagedRooms: reviewedRooms }
               );
             }}
             onNotify={notify}

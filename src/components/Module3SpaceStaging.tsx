@@ -63,6 +63,7 @@ export default function Module3SpaceStaging({
 
   const checks = evaluateModule3Checks(items);
   const currentItem = items[selectedIdx] || items[0] || null;
+  const canExport = Boolean(currentItem?.stagedRawUrl && currentItem.structureReviewed);
 
   const handleUploadRoomPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -157,12 +158,13 @@ export default function Module3SpaceStaging({
       updateCurrentItem({
         stagedRawUrl,
         stagedCompliantUrl,
+        structureReviewed: false,
         comparisonHorizontalUrl,
         comparisonVerticalUrl,
       });
       setSliderPos(50);
       onNotify(
-        '已取得變裝試用結果並加註示意警語。請先比對原照的格局與結構。',
+        'AI 已初步比對原照。請確認門窗、樑柱與格局，再匯出或加入報告。',
         'success'
       );
     } catch (err: any) {
@@ -180,7 +182,7 @@ export default function Module3SpaceStaging({
   };
 
   const handleDownloadSingle = async () => {
-    if (!currentItem?.stagedRawUrl) return;
+    if (!currentItem?.stagedRawUrl || !currentItem.structureReviewed) return;
     // Re-stamp with latest roomType/style to guarantee mandatory disclaimer
     const stamped =
       currentItem.stagedCompliantUrl ||
@@ -197,7 +199,7 @@ export default function Module3SpaceStaging({
   };
 
   const handleDownloadComparison = async () => {
-    if (!currentItem?.stagedRawUrl) return;
+    if (!currentItem?.stagedRawUrl || !currentItem.structureReviewed) return;
     // Always re-render comparison with latest profile brand
     const dataUrl = await renderBeforeAfterComparisonDataUrl(
       currentItem.originalUrl,
@@ -509,6 +511,12 @@ export default function Module3SpaceStaging({
           )}
 
           {/* Export Mode + Checklist */}
+          {currentItem?.stagedRawUrl && (
+            <label className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-xs text-slate-700">
+              <input type="checkbox" checked={currentItem.structureReviewed === true} onChange={(event) => updateCurrentItem({ structureReviewed: event.target.checked })} />
+              我已比對原照，確認門窗、固定牆面、樑柱與格局一致。勾選後可匯出、儲存並帶入報告。
+            </label>
+          )}
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-12 md:items-start">
             <div className="md:col-span-6">
               <ChecklistPanel items={checks} />
@@ -546,7 +554,7 @@ export default function Module3SpaceStaging({
 
               <button
                 type="button"
-                disabled={!currentItem?.stagedRawUrl}
+                disabled={!canExport}
                 onClick={handleDownloadSingle}
                 className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#007A5E] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#00624B] disabled:opacity-45"
               >
@@ -556,7 +564,7 @@ export default function Module3SpaceStaging({
 
               <button
                 type="button"
-                disabled={!currentItem?.stagedRawUrl}
+                disabled={!canExport}
                 onClick={handleDownloadComparison}
                 className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#1E293B] transition-colors hover:bg-slate-50 disabled:opacity-45"
               >
@@ -568,7 +576,7 @@ export default function Module3SpaceStaging({
 
               <button
                 type="button"
-                disabled={!currentItem?.stagedRawUrl || savingDb}
+                disabled={!canExport || savingDb}
                 onClick={async () => {
                   setSavingDb(true);
                   try {

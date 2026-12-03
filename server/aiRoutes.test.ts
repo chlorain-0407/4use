@@ -34,12 +34,13 @@ const report = {
 test('AI routes use the real SDK transport with a simulated platform', async (t) => {
   const requests: { path: string; body: Record<string, unknown> }[] = [];
   let upstream: Response;
+  let replies: Response[] = [];
   const sdk = createAcademy({
     devMode: true,
     devKey: 'test-only',
     fetch: async (input, options) => {
       requests.push({ path: new URL(String(input)).pathname, body: JSON.parse(String(options?.body)) });
-      return upstream;
+      return replies.shift() ?? upstream;
     },
   });
   const app = express();
@@ -86,7 +87,8 @@ test('AI routes use the real SDK transport with a simulated platform', async (t)
   upstream = completion(JSON.stringify({ sellerReport: {}, buyerReport: {} }));
   assert.equal((await call('dual-report', { input: { propertyName: '測試物件' } })).status, 502);
 
-  upstream = Response.json({ data: [{ b64_json: testPng }] });
+  const imageReply = () => Response.json({ data: [{ b64_json: testPng }] });
+  upstream = imageReply();
   assert.deepEqual(await (await call('generate-bg', { purpose: 'cover' })).json(), { imageDataUrl: photo });
   assert.ok(requests[5].path.endsWith('/ai/images/generations'));
   assert.equal(requests[5].body.model, 'image');
@@ -97,23 +99,37 @@ test('AI routes use the real SDK transport with a simulated platform', async (t)
   assert.equal((await call('stage-room', { photoDataUrl: 'https://example.test/room.png' })).status, 400);
   assert.equal(requests.length, 6);
 
-  upstream = Response.json({ data: [{ b64_json: testPng }] });
+  replies = [imageReply(), completion(JSON.stringify({ verdict: 'pass', reason: '五官比例可核對' }))];
   assert.deepEqual(await (await call('generate-ip', { photos: [photo, photo], style: 'chibi_3d' })).json(), { imageDataUrl: photo });
   assert.ok(requests[6].path.endsWith('/ai/images/generations'));
   assert.equal(requests[6].body.model, 'image');
   assert.deepEqual(requests[6].body.image, [photo, photo]);
   assert.equal(requests[6].body.size, '1024x1024');
+  assert.ok(requests[7].path.endsWith('/ai/chat/completions'));
+  assert.equal((requests[7].body.messages as { content: unknown[] }[])[1].content.length, 3);
 
-  upstream = Response.json({ data: [{ b64_json: testPng }] });
+  replies = [imageReply(), completion(JSON.stringify({ verdict: 'pass', reason: '門窗固定結構一致' }))];
   assert.deepEqual(await (await call('stage-room', { photoDataUrl: photo, roomType: '客廳' })).json(), { imageDataUrl: photo });
-  assert.deepEqual(requests[7].body.image, [photo]);
-  assert.equal(requests[7].body.size, '1536x1024');
+  assert.deepEqual(requests[8].body.image, [photo]);
+  assert.equal(requests[8].body.size, '1536x1024');
+
+  for (const [route, body, verdict] of [
+    ['stage-room', { photoDataUrl: photo }, 'mismatch'],
+    ['generate-ip', { photos: [photo] }, 'unclear'],
+  ] as const) {
+    replies = [imageReply(), completion(JSON.stringify({ verdict, reason: '關鍵特徵無法確認' }))];
+    const refused = await call(route, body);
+    assert.equal(refused.status, 422);
+    const details = await refused.json();
+    assert.equal(details.code, 'PHOTO_REVIEW_FAILED');
+    assert.equal(details.imageDataUrl, undefined);
+  }
 
   upstream = Response.json({ code: 'INVALID_REQUEST', message: 'image references not accepted' }, { status: 400 });
   const rejectedPhoto = await call('stage-room', { photoDataUrl: photo });
   assert.equal(rejectedPhoto.status, 400);
   assert.match((await rejectedPhoto.json()).error, /未接受.*原照編輯/);
-  assert.equal(requests.length, 9, 'a rejected photo never triggers a text-only retry');
+  assert.equal(requests.length, 15, 'a rejected photo never triggers another generation');
 
   for (const [status, code, key, url] of [
     [401, 'LOGIN_REQUIRED', 'login_url', 'https://agentgo.tw/login'],

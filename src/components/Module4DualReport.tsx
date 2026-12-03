@@ -1,4 +1,5 @@
 import { apiFetch } from '../utils/apiFetch';
+import PropertyImportPanel from './PropertyImportPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -68,7 +69,7 @@ export default function Module4DualReport({
   useEffect(() => () => generationRequest.current?.abort(), []);
 
   const completedStagedRooms = useMemo(
-    () => stagedRooms.filter((r) => Boolean(r.stagedRawUrl && r.stagedCompliantUrl)),
+    () => stagedRooms.filter((r) => r.structureReviewed && r.stagedRawUrl && r.stagedCompliantUrl),
     [stagedRooms]
   );
 
@@ -612,6 +613,17 @@ export default function Module4DualReport({
       <div className="no-print grid grid-cols-1 gap-8 xl:grid-cols-12">
         {/* Left: Unified Single-Property Input Form */}
         <div className="space-y-6 xl:col-span-5">
+          <PropertyImportPanel
+            state={input}
+            mapping={{
+              propertyName: 'propertyName', priceWan: 'askingPriceWan', totalPing: 'buildingPing',
+              layout: 'layout', buildingAge: 'buildingAge', features: 'propertyStrengths',
+              recentComps: 'recentComps', activeCompetitors: 'activeCompetitors', avgDaysOnMarket: 'avgDaysOnMarket',
+              marketObservation: 'marketObservation', transport: 'transport', schoolDistrict: 'schoolDistrict',
+              commercialArea: 'commercialArea', futureDevelopment: 'futureDevelopment',
+            }}
+            onApply={onUpdateInput}
+          />
           {/* Group A: Basic Property Info */}
           <section className="rounded-xl border border-slate-200 bg-white p-6">
             <div className="mb-4 flex items-center gap-2">

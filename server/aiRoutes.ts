@@ -38,7 +38,7 @@ export function createAiRouter(sdk: Pick<Academy, 'ai'> = academy) {
         stylePrompt = `Create an editorial-grade professional Taiwan real estate consultant business headshot of the exact person shown in the reference photos. Preserve their exact facial structure, age, hairstyle, skin tone, and authentic warm trustworthy smile without over-airbrushing. Dress them in crisp tailored dark navy or charcoal formal business attire with a subtle emerald green (#007A5E) accent (tie, lapel pin without text, or blouse detail). Bright modern architectural office background softly out of focus (shallow depth of field), natural soft window daylight, sharp focus on eyes, waist-up composition with balanced headroom. ${noTextRule}`;
       }
 
-      const imageDataUrl = await generatePhotoEdit(sdk.ai(req), stylePrompt, references, '1024x1024');
+      const imageDataUrl = await generatePhotoEdit(sdk.ai(req), stylePrompt, references, '1024x1024', 'portrait');
       res.json({ imageDataUrl });
     } catch (err) {
       sendAiError(res, err, true);
@@ -256,11 +256,10 @@ ${input.activeCompetitors || '（未填寫，請提醒補充競品比較）'}
       const selectedStyleDesc = styleDescriptions[interiorStyle || '現代簡約'] || styleDescriptions['現代簡約'];
       const selectedRoomDesc = roomTypeMap[roomType || '客廳'] || roomTypeMap['客廳'];
 
-      const prompt = `Perform high-precision professional real estate virtual staging and photo enhancement on this interior room photo. Execute ALL FOUR enhancements simultaneously:
-1. PERSPECTIVE & LENS CORRECTION: Gently straighten tilted vertical wall lines and correct wide-angle distortion so walls and doorframes are upright and natural.
-2. DAYLIGHT & LIGHTING ENHANCEMENT: Dramatically brighten dim shadows and balance natural window daylight with soft, realistic warm ambient interior illumination—clean architectural photography quality without overexposure.
-3. COMPLETE DECLUTTERING: Thoroughly remove ALL existing owner personal belongings, clutter, cardboard boxes, exposed cables/wires, old mismatched furniture, laundry, plastic bags, wall stains, and dated debris.
-4. VIRTUAL STAGING (${roomType || '客廳'} — ${interiorStyle || '現代簡約'}): Furnish the emptied room with photorealistic, properly scaled furniture and soft decor matching: ${selectedRoomDesc}. Design style: ${selectedStyleDesc}.
+      const prompt = `Edit the original photo in its existing framing. Keep the same camera position, crop, lens perspective, wall finish, flooring and all permanent fixtures.
+1. LIGHTING: Balance existing daylight and shadows gently without inventing a new light source.
+2. DECLUTTER: Remove movable personal objects and clutter only.
+3. SOFT FURNISHINGS (${roomType || '客廳'} — ${interiorStyle || '現代簡約'}): Add only appropriately scaled movable furniture and decor matching ${selectedRoomDesc}. Style: ${selectedStyleDesc}. Show existing windows, doors and openings clearly.
 
 STRICT ARCHITECTURAL PRESERVATION CONSTRAINTS (NON-NEGOTIABLE):
 - MUST strictly preserve the EXACT existing structural layout: all structural beams, columns, ceiling height, load-bearing walls, window positions/sizes, door openings, balcony doors, and room perspective proportions MUST remain identical to the original photo.
@@ -269,7 +268,7 @@ STRICT ARCHITECTURAL PRESERVATION CONSTRAINTS (NON-NEGOTIABLE):
 
 CRITICAL TEXT PROHIBITION: Strictly NO text, NO letters, NO Chinese characters, NO numbers, NO watermarks, NO labels, NO disclaimers, NO logos anywhere on the image. Output a clean photorealistic photograph only.`;
 
-      const imageDataUrl = await generatePhotoEdit(sdk.ai(req), prompt, [photoDataUrl], '1536x1024');
+      const imageDataUrl = await generatePhotoEdit(sdk.ai(req), prompt, [photoDataUrl], '1536x1024', 'room');
       res.json({ imageDataUrl });
     } catch (err) {
       sendAiError(res, err, true);
